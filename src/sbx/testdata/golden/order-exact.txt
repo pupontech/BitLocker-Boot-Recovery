@@ -1,0 +1,21 @@
+BitLocker Boot Recovery - recovery kit
+Created: <time>
+Evidence: exact (fullDigest)
+Built for: Synthetic Fixture PC, UUID 5E1F0C2A-0000-4000-8000-000000000001 serial SYN0001
+
+OPTION A - from WinRE (recommended)
+  Boot the locked PC into WinRE, open Command Prompt, then run apply.cmd from this folder.
+  It checks the firmware state and writes the update files below in this exact order.
+  After it says SUCCESS, reboot, then run verify.cmd from the USB once more.
+
+OPTION B - through the firmware's own update/import screen, if it has one
+  Load the numbered files in this exact order, one at a time, saving after each:
+
+  DBX (124 bytes -> 420 bytes)
+    01-2024-u1.bin   (296 bytes after this step, 3 new entries)
+    02-2025-u2.bin   (420 bytes after this step, 2 new entries)
+
+Predicted PCR 7 after these updates: 299937d189063337716c5b058dbfcf2205282f506f68bf7b22b5241d4c1da60a
+Boot authority db entries used in the prediction: 3677fca0
+
+Do not clear the TPM. Do not use any firmware option that resets security settings.

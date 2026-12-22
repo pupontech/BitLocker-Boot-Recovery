@@ -1,0 +1,74 @@
+{
+  "architecture": "x64",
+  "archiveDir": "<dir>",
+  "archiveUpdates": {
+    "db": 1,
+    "dbx": 2,
+    "kek": 0
+  },
+  "evidenceDir": "<dir>",
+  "exploredStates": 6,
+  "generatedAt": "<time>",
+  "host": "MININT-FIXTURE",
+  "matches": [
+    {
+      "evidence": [
+        "fragment"
+      ],
+      "note": "Matches the event digest digits shown by the BitLocker recovery diagnostics. A screen fragment is 32 bits: treat the result as a strong lead, not proof.",
+      "variables": {
+        "dbx": {
+          "endEventSha256": "8c57ece98fbcb3fcee7abde7563501fbf4a84a9c74bbdf529340ce9a7d7bf404",
+          "endSha256": "cc87291df579beb5a211f5af3f07cc05dc69bc6b686cb0a763d37325f540d534",
+          "endSize": 420,
+          "startSha256": "700c4e5c4631a5e1bc9b50e0cb538825df692671eae23cf79f519510badca0df",
+          "startSize": 124,
+          "steps": [
+            {
+              "addedEntries": 3,
+              "addedLists": [
+                3
+              ],
+              "file": "2024-u1.bin",
+              "path": "dbx/2024-u1.bin",
+              "payloadSha256": "d9289677587b031334da8ee22e49f0530749fc4651bdcbe43d302aca01c2fa98",
+              "sha256After": "de385ac7b6d66f45cd7e82b3baea0ec5198784d8cc8753184cfbfea53ec52d42",
+              "sizeAfter": 296
+            },
+            {
+              "addedEntries": 2,
+              "addedLists": [
+                2
+              ],
+              "file": "2025-u2.bin",
+              "path": "dbx/2025-u2.bin",
+              "payloadSha256": "f627ecfa7907d9f3cd07be4f99901229b22bf3b246d54bb2f687c1ca97843a9e",
+              "sha256After": "cc87291df579beb5a211f5af3f07cc05dc69bc6b686cb0a763d37325f540d534",
+              "sizeAfter": 420
+            }
+          ],
+          "variable": "dbx"
+        }
+      }
+    }
+  ],
+  "message": "Match (fragment): dbx: 2 update(s) in order -> 420 bytes",
+  "schema": 1,
+  "secureBootEnabled": true,
+  "stateLimit": 50000,
+  "status": "partial",
+  "targets": [
+    {
+      "detail": "event digest 8c57...f404",
+      "kind": "fragment",
+      "value": "8c57...f404",
+      "variable": "dbx"
+    }
+  ],
+  "tool": "<tool>",
+  "warnings": [
+    "dbx/2024-u1.bin: signature not checkable: the signature is not a readable PKCS#7 SignedData: signature is not an ASN.1 sequence",
+    "dbx/2025-u2.bin: signature not checkable: the signature is not a readable PKCS#7 SignedData: signature is not an ASN.1 sequence",
+    "db/2024-db1.bin: signature not checkable: the signature is not a readable PKCS#7 SignedData: signature is not an ASN.1 sequence"
+  ]
+}

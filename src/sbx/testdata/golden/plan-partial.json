@@ -1,0 +1,71 @@
+{
+  "createdAt": "<time>",
+  "evidence": [
+    "fragment"
+  ],
+  "evidenceDir": "<dir>",
+  "evidenceHost": "MININT-FIXTURE",
+  "expect": {
+    "KEK": {
+      "bytes": 76,
+      "file": "expect-KEK.bin",
+      "sha256": "e174b27ebe590a393439e4f5a627c3660b60eaaa03aeec3c14748c1387d7086a"
+    },
+    "PK": {
+      "bytes": 76,
+      "file": "expect-PK.bin",
+      "sha256": "aaffe2757711c4c29ef8517de9195ce41239bc07ab891a388cde9ba4f0ca785e"
+    },
+    "db": {
+      "bytes": 124,
+      "file": "expect-db.bin",
+      "sha256": "cba71114518936c14ee4875396177b797262bbe8dea735acde1bae73a53c3bf2"
+    }
+  },
+  "machine": {
+    "manufacturer": "Synthetic",
+    "product": "Fixture PC",
+    "serial": "SYN0001",
+    "uuid": "5E1F0C2A-0000-4000-8000-000000000001"
+  },
+  "matchKind": "partial",
+  "notes": [
+    "Matches the event digest digits shown by the BitLocker recovery diagnostics. A screen fragment is 32 bits: treat the result as a strong lead, not proof."
+  ],
+  "schema": 2,
+  "solveStatus": "partial",
+  "tool": "<tool>",
+  "variables": [
+    {
+      "firmwareName": "dbx",
+      "startFile": "start-dbx.bin",
+      "startSha256": "700c4e5c4631a5e1bc9b50e0cb538825df692671eae23cf79f519510badca0df",
+      "startSize": 124,
+      "steps": [
+        {
+          "addedEntries": 3,
+          "file": "01-2024-u1.bin",
+          "index": 1,
+          "sha256After": "de385ac7b6d66f45cd7e82b3baea0ec5198784d8cc8753184cfbfea53ec52d42",
+          "sizeAfter": 296,
+          "source": "dbx/2024-u1.bin",
+          "sourceSha256": "b46301039d24351b9aa7af4e9ef1348e0d610e72ffbeb9f7c6fd894cbd64fdd3"
+        },
+        {
+          "addedEntries": 2,
+          "file": "02-2025-u2.bin",
+          "index": 2,
+          "sha256After": "cc87291df579beb5a211f5af3f07cc05dc69bc6b686cb0a763d37325f540d534",
+          "sizeAfter": 420,
+          "source": "dbx/2025-u2.bin",
+          "sourceSha256": "dc8d171561d85e131a7108a6bf63b7417bf12b78cbcb8ac87d1e39ce1881a705"
+        }
+      ],
+      "targetEventSha256": "8c57ece98fbcb3fcee7abde7563501fbf4a84a9c74bbdf529340ce9a7d7bf404",
+      "targetFile": "target-dbx.bin",
+      "targetSha256": "cc87291df579beb5a211f5af3f07cc05dc69bc6b686cb0a763d37325f540d534",
+      "targetSize": 420,
+      "variable": "dbx"
+    }
+  ]
+}

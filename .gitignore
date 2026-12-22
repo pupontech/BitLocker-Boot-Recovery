@@ -1,0 +1,9 @@
+# Update archive: built locally, never shipped (Microsoft-signed binaries)
+archive/dbx/
+archive/db/
+archive/kek/
+archive/manifest.json
+
+# Run output and temporary files
+*.log
+tests/_work/

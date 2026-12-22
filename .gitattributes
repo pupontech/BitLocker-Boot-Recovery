@@ -1,0 +1,5 @@
+# Keep batch files CRLF on every checkout (cmd.exe needs CRLF).
+*.bat text eol=crlf
+*.cmd text eol=crlf
+# Saved validation evidence is hashed; never let git rewrite line endings in it.
+docs/validation/** -text

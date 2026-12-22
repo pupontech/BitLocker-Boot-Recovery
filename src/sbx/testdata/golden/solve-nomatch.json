@@ -1,0 +1,33 @@
+{
+  "architecture": "x64",
+  "archiveDir": "<dir>",
+  "archiveUpdates": {
+    "db": 1,
+    "dbx": 2,
+    "kek": 0
+  },
+  "evidenceDir": "<dir>",
+  "exploredStates": 10,
+  "generatedAt": "<time>",
+  "host": "MININT-FIXTURE",
+  "matches": null,
+  "message": "dbx: no reachable state matches dead...beef",
+  "schema": 1,
+  "secureBootEnabled": true,
+  "stateLimit": 50000,
+  "status": "no_match",
+  "targets": [
+    {
+      "detail": "event digest dead...beef",
+      "kind": "fragment",
+      "value": "dead...beef",
+      "variable": "dbx"
+    }
+  ],
+  "tool": "<tool>",
+  "warnings": [
+    "dbx/2024-u1.bin: signature not checkable: the signature is not a readable PKCS#7 SignedData: signature is not an ASN.1 sequence",
+    "dbx/2025-u2.bin: signature not checkable: the signature is not a readable PKCS#7 SignedData: signature is not an ASN.1 sequence",
+    "db/2024-db1.bin: signature not checkable: the signature is not a readable PKCS#7 SignedData: signature is not an ASN.1 sequence"
+  ]
+}

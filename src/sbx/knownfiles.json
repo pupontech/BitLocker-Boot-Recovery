@@ -1,0 +1,20 @@
+{
+  "schema": 1,
+  "about": "Historical dbxupdate.bin versions. Sizes from Winbindex (Microsoft Update packages, 2022-2026). sha256, kb and date are empty until confirmed from a primary source; never guess them.",
+  "files": [
+    {"name": "dbxupdate.bin", "variable": "dbx", "size": 4011, "sha256": "", "kb": "", "date": ""},
+    {"name": "dbxupdate.bin", "variable": "dbx", "size": 4961, "sha256": "", "kb": "", "date": ""},
+    {"name": "dbxupdate.bin", "variable": "dbx", "size": 7085, "sha256": "", "kb": "", "date": ""},
+    {"name": "dbxupdate.bin", "variable": "dbx", "size": 13778, "sha256": "", "kb": "", "date": ""},
+    {"name": "dbxupdate.bin", "variable": "dbx", "size": 13922, "sha256": "", "kb": "", "date": ""},
+    {"name": "dbxupdate.bin", "variable": "dbx", "size": 15077, "sha256": "", "kb": "", "date": ""},
+    {"name": "dbxupdate.bin", "variable": "dbx", "size": 15125, "sha256": "", "kb": "", "date": ""},
+    {"name": "dbxupdate.bin", "variable": "dbx", "size": 16632, "sha256": "", "kb": "", "date": ""},
+    {"name": "dbxupdate.bin", "variable": "dbx", "size": 16709, "sha256": "", "kb": "", "date": ""},
+    {"name": "dbxupdate.bin", "variable": "dbx", "size": 17160, "sha256": "", "kb": "", "date": ""},
+    {"name": "dbxupdate.bin", "variable": "dbx", "size": 17252, "sha256": "", "kb": "", "date": ""},
+    {"name": "dbxupdate.bin", "variable": "dbx", "size": 17256, "sha256": "", "kb": "", "date": ""},
+    {"name": "dbxupdate.bin", "variable": "dbx", "size": 24005, "sha256": "", "kb": "", "date": ""},
+    {"name": "dbxupdate.bin", "variable": "dbx", "size": 24053, "sha256": "", "kb": "", "date": ""}
+  ]
+}
