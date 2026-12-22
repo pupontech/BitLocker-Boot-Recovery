@@ -1,190 +1,171 @@
 # BitLocker Boot Recovery
 
 Rebuilds Windows Secure Boot databases after a BIOS reset so a TPM-only BitLocker volume
-can unlock again.
+unlocks again on its own.
 
 Version 0.2.0. Brought to you by Rubinit.net in conjunction with pupontech.com.
 
-A BIOS reset or firmware update restores factory Secure Boot keys and wipes the `dbx`
-(and sometimes `db` or `KEK`) entries Windows Update appended over time. That changes
-PCR 7. The TPM stops releasing the BitLocker volume key, and Windows stops at the
-48-digit recovery key screen.
+Status: no PC has been unlocked with this tool yet. Reading firmware variables in WinRE,
+writing `dbx` with `apply.cmd`, and unlocking BitLocker after a reboot haven't been run
+on physical hardware. Check `https://aka.ms/myrecoverykey`, Entra ID, Active Directory,
+and local records for the 48-digit recovery key before changing firmware variables.
+
+When a BIOS reset or firmware update restores factory Secure Boot keys, it wipes the
+`dbx` (and sometimes `db` or `KEK`) entries Windows Update appended over the years. That
+changes PCR 7. The TPM stops unsealing the BitLocker volume key, and Windows stops at
+the recovery key screen.
 
 This tool reads the locked PC's current Secure Boot variables and the PCR digest sealed
-inside its BitLocker TPM protector. It searches a local archive of Microsoft-signed
-updates for the sequence that rebuilds the previous databases byte for byte, then builds
-a recovery kit to apply those signed updates in order. It does not crack encryption,
-touch the TPM, or write to the encrypted disk. The TPM still runs its normal check and
-decides whether to release the key.
+inside its BitLocker TPM protector on disk. It searches a local archive of
+Microsoft-signed updates for the ordered sequence that reconstructs the prior databases,
+then builds a self-contained recovery kit to apply them. Nothing gets cracked, the TPM
+isn't touched, and the encrypted partition is never written to. The TPM still runs its
+normal check and decides whether to release the key.
 
-Work splits across two machines. On a bench PC, a Windows PowerShell 5.1 WPF window
-(built on script-gui) runs a single Go binary, `bin\sbx.exe`. You put a read-only
-collector on a USB drive, run it from the locked PC's WinRE command prompt, analyze the
-collected folder on the bench PC, and run `apply.cmd` and `verify.cmd` back in WinRE.
-Three rules apply throughout: never clear the TPM or reset security settings, never
-write to or repair the encrypted disk, and stop immediately if the 48-digit recovery key
-turns up.
+You work across two machines. On a Windows bench PC, `Run-BitLockerBootRecoveryGui.bat`
+opens a PowerShell 5.1 WPF window (built on script-gui) over a single Go binary,
+`bin\sbx.exe`. Put the read-only collector on a USB drive, run it from the locked PC's
+WinRE command prompt, analyze the collected folder on the bench PC, then run `apply.cmd`
+and `verify.cmd` back in WinRE. Don't clear the TPM, don't write to or repair the
+encrypted drive, and stop if the 48-digit key turns up.
 
 ## Screenshots
 
 ![BitLocker Boot Recovery start screen in light theme](docs/images/gui-start-light.png)
-*Main window in light theme showing the three primary modes, the step list, and the
-collapsed More section.*
+*Start screen in light theme with the three primary modes, step list, and collapsed More section.*
 
 ![BitLocker Boot Recovery start screen in dark theme](docs/images/gui-start-dark.png)
-*Main window in dark theme (`-Theme Dark`, or Windows dark app mode by default).*
+*Dark theme (`-Theme Dark`, or Windows dark app mode by default).*
 
 ![BitLocker Boot Recovery More section expanded in light theme](docs/images/gui-more-light.png)
-*The expanded More section with advanced analysis, recovery USB creation, kit copy, and
-recent runs.*
+*Expanded More section showing advanced analysis, recovery USB creation, kit copy, and recent runs.*
 
-## What you need
+## Requirements
 
-- Bench PC: Windows 10 or 11 x64, Windows PowerShell 5.1, and administrator rights.
-  Internet access is needed only when downloading the pinned public update files from
-  `fwupd/dbx-firmware`.
-- Recovery media: a removable USB drive (or a USB-bus flash drive/SSD) plus a way to
-  reach a WinRE command prompt on the locked PC, either through Windows recovery options
-  or a Windows setup USB.
-- Target PC: x64 UEFI firmware with Secure Boot enabled and factory keys loaded (not
-  Setup Mode), the drive still in its original machine with the TPM intact, and a
-  BitLocker TPM protector bound to PCR 7 or PCRs 7 and 11.
-- Recovery key check: search `https://aka.ms/myrecoverykey`, Entra ID, Active Directory,
-  and local records before changing firmware variables. The 48-digit recovery key works
-  at any point.
+On the bench PC you need Windows 10 or 11 x64, Windows PowerShell 5.1, and administrator
+rights. Internet access is only needed when pulling the pinned public updates from
+`fwupd/dbx-firmware`. You also need a removable USB drive (or USB-attached flash
+drive/SSD) and a way to reach a WinRE command prompt on the locked PC, either through
+Windows recovery options or a Windows setup USB.
+
+The locked PC must be x64 UEFI with Secure Boot enabled and factory keys loaded (not
+Setup Mode), with the drive still in its original hardware, the TPM intact, and a
+BitLocker TPM protector bound to PCR 7 or PCRs 7 and 11.
 
 ## Quick start
 
-Start the window on the bench PC with `Run-BitLockerBootRecoveryGui.bat`, which asks for
-administrator rights once.
+Launch `Run-BitLockerBootRecoveryGui.bat` on the bench PC; it asks for administrator
+rights once.
 
-1. Run **Build / refresh the update archive** on the bench PC with internet access. It
-   downloads the pinned Microsoft-signed updates from `fwupd/dbx-firmware` and collects
-   signed copies already stored on the bench PC.
-2. Before a lockout happens, run **Save a snapshot (healthy PC)** on unlocked machines.
-   Use its optional copy dialog to save a SHA-256-verified second copy to a USB drive or
-   network share; a snapshot left only on the PC it describes cannot be read once that
-   PC is locked. Snapshots contain recovery keys in plain text, so store them like
-   passwords.
+1. Run **Build / refresh the update archive** with internet access. It downloads the
+   pinned Microsoft-signed updates from `fwupd/dbx-firmware` and collects signed copies
+   already stored on the bench PC.
+2. On healthy PCs before a lockout happens, run **Save a snapshot (healthy PC)**. Use
+   the optional copy dialog to save a SHA-256-verified second copy to a USB drive or
+   network share, because a snapshot left only on the PC it describes can't be read once
+   that PC locks. Snapshots hold recovery keys in plain text. Store them like passwords.
 3. Expand **More** and run **Prepare a recovery USB**. Enter the drive letter and type
-   `WRITE` to confirm. This places `sbx.exe`, `collect.cmd`, `README.txt`, and
-   `VERSION.txt` in `<drive>:\BitLockerBootRecovery`.
-4. At the locked PC, open a WinRE command prompt (do not reset the BIOS again) and run
-   `D:\BitLockerBootRecovery\collect.cmd`, substituting your USB drive's letter. Check
-   that `COLLECT_SUMMARY` reports `secureBoot=on`, then copy the created
+   `WRITE` to confirm. That copies `sbx.exe`, `collect.cmd`, `README.txt`, and
+   `VERSION.txt` to `<drive>:\BitLockerBootRecovery`.
+4. Boot the locked PC into a WinRE command prompt (don't reset the BIOS again) and run
+   `D:\BitLockerBootRecovery\collect.cmd`, substituting your USB drive letter. Confirm
+   `COLLECT_SUMMARY` prints `secureBoot=on`, then copy the created
    `evidence-<product>-<serial>-<time>` folder to the bench PC.
 5. On the bench PC, run **Analyze a locked PC and build the recovery kit** and paste the
-   evidence folder path. The tool prints an evidence summary first, asks for an optional
-   prevention snapshot, and asks for BitLocker screen hashes only when the evidence has
-   no readable TPM protector. Read `report.html` even if a `kit` folder was built. To
-   raise the search state limit or test `FILE:ENTRIES` historical prefixes, use
-   **More** -> **Analyze with advanced options**. To open an earlier run's report, use
-   **More** -> **Show recent runs** (lists the last 20 runs).
+   evidence folder path. It prints an evidence summary first, prompts for an optional
+   prevention snapshot, and asks for BitLocker screen hashes only when no readable TPM
+   protector was found on disk. Read `report.html` even when a `kit` folder is built. To
+   raise the search limit or pass `FILE:ENTRIES` historical prefixes, use
+   **More** -> **Analyze with advanced options**. To check an earlier run's report, use
+   **More** -> **Show recent runs** (last 20 runs).
 6. Expand **More** and run **Copy a recovery kit to a USB drive**. Enter the `kit` path
    and USB drive letter, then type `WRITE`. The script runs `sbx kit-check` before and
-   after copying and checks every file's SHA-256.
+   after copying and verifies every file's SHA-256.
 7. Back in WinRE on the locked PC, run `apply.cmd` from the kit folder on the USB drive.
-   A kit built from a 32-bit screen-hash match asks you to type `PARTIAL` before
-   writing. Wait for `SUCCESS`, reboot back into WinRE, and run `verify.cmd`. Once it
-   prints `VERIFIED`, remove the USB drive and start Windows. Immediately save the
-   recovery key from an administrator prompt: `manage-bde -protectors -get C:`.
+   Wait for `SUCCESS`, reboot back into WinRE, and run `verify.cmd`. Once it prints
+   `VERIFIED`, remove the USB drive and boot Windows. Back up the recovery key right
+   away from an admin prompt: `manage-bde -protectors -get C:`.
 
-If firmware rejects direct writes from WinRE, load the numbered files listed in
-`order.txt` one at a time from the BIOS Secure Boot key management screen using an
-append or update option, never replace or delete. Never reset the BIOS before applying a
-kit, because the kit is built specifically for the firmware state you collected.
+If firmware blocks direct variable writes from WinRE, load the numbered files listed in
+`order.txt` one at a time from the BIOS Secure Boot key management menu using append or
+update, never replace or delete. Don't reset the BIOS between collection and apply; the
+kit matches the exact firmware state you collected.
 
-## How it works in brief
+## How it works
 
-The solver works from three kinds of input evidence: a `reference` snapshot holding the
-exact pre-reset bytes, a `fullDigest` 256-bit sealed PCR digest read from the BitLocker
-TPM protector on disk, and a `fragment` from the BitLocker recovery screen (either 8 hex
-digits or a full 64-hex event digest). When a match requires an older, shorter update
-inferred from the 14 Winbindex file sizes (or an explicit `FILE:ENTRIES` prefix), the
-solver returns a `hypothesis` result. That names the historical file to find elsewhere
-and is never written to firmware.
+The solver takes three kinds of evidence. A `reference` snapshot supplies the exact
+pre-reset bytes. Without one, it reads the `fullDigest` 256-bit sealed PCR digest from
+the BitLocker TPM protector on disk, or falls back to a `fragment` from the recovery
+screen (8 hex digits or a full 64-hex event digest). If a match needs an older, shorter
+version of an update inferred from the 14 Winbindex file sizes (or an explicit
+`FILE:ENTRIES` prefix), it returns a `hypothesis` instead of a kit. Hypotheses name the
+historical file to track down elsewhere and never get written to firmware.
 
 The archive builder fetches files from `fwupd/dbx-firmware` against 18 SHA-256 pins
 compiled into `sbx.exe`, scans local `SecureBootUpdates` and `WinSxS` folders, and
-checks each file's `EFI_VARIABLE_AUTHENTICATION_2` PKCS#7 signature in Go. Before
-searching, the solver filters candidate `db` and `dbx` variants by signer certificate
-chain against the PC's collected `KEK` (`Microsoft Corporation KEK CA 2011` vs
-`Microsoft Corporation KEK 2K CA 2023`) and keeps `KEK` updates only when they chain to
-the collected `PK`.
+checks each file's `EFI_VARIABLE_AUTHENTICATION_2` PKCS#7 signature (RSA PKCS#1 v1.5
+SHA-256) in Go. Candidate `db` and `dbx` files are filtered against the PC's collected
+`KEK` (`Microsoft Corporation KEK CA 2011` vs `Microsoft Corporation KEK 2K CA 2023`),
+and `KEK` updates are kept only when they chain to the collected `PK`. Evidence and
+snapshot exports are verified against `collect.json` (size and SHA-256) before solving,
+so missing or altered files halt analysis.
 
-Before `apply.cmd` writes anything to firmware, it checks kit file hashes, rejects Setup
-Mode, runs `sbx kit-check` (re-verifying every step's Auth2 signature, target variable
-name, and `0x67` append attributes), checks machine binding against SMBIOS UUID/serial,
-confirms the target sealed PCR digest is still present on the local disks, verifies
-every starting and unchanged variable, and enforces the `PARTIAL` typed prompt on 32-bit
-fragment kits. Output files from `collect`, `solve`, `kit`, and `archive` are written
-atomically, and every firmware append is read back immediately and compared with the
-simulated bytes. See [docs/How it works.md](docs/How%20it%20works.md) for full details.
+Before `apply.cmd` writes anything to firmware, it checks every kit file hash, refuses
+Setup Mode, and runs `sbx kit-check` so each step's signature, target variable, and
+`0x67` append flag are checked again right on the locked PC. It refuses to run on a
+different machine (matched by SMBIOS UUID and serial, overridable with
+`--force-machine`), aborts if the targeted sealed PCR digest is gone from the local
+disks, and verifies every starting and unchanged variable first. Kits built from a
+32-bit screen-hash fragment make you type `PARTIAL` before any write happens. All output
+files from `collect`, `solve`, `kit`, and `archive` are written atomically, and each
+firmware append is read back right away and checked byte for byte against the expected
+result. See [docs/How it works.md](docs/How%20it%20works.md) for the PCR 7 model and
+parser details.
 
-## Tested and not tested
+## Testing status
 
-No PC has been unlocked with this tool yet. Reading Secure Boot variables from WinRE on
-a locked machine, writing `dbx` with `apply.cmd`, and unlocking BitLocker after reboot
-have never run on real hardware. The real `tbs.dll` calls (current TCG boot log and
-`TPM2_PCR_Read`) have not been run against a physical TPM. The VM and hardware
-validation plan in [docs/Validation.md](docs/Validation.md) is written, but it has not
-been executed yet.
+The VM and hardware validation plan in [docs/Validation.md](docs/Validation.md) hasn't
+been executed yet, and the `tbs.dll` calls for live TCG boot logs and `TPM2_PCR_Read`
+haven't run against a physical TPM.
 
-What has been checked:
+What passes today:
 
-- Engine suite: 98 Go tests and 10 fuzz targets (`go test ./...`) covering evidence
-  kinds, archive shapes, golden outputs (`solve.json`, `plan.json`, `order.txt`), an
-  in-memory firmware apply/verify test store, Auth2 signature verification on real
-  archived Microsoft files, archive locking/retries/WinSxS/known-files logic, and a
-  fake-TBS boot-log test suite.
-- Script suite: `tests\scripts\Test-Scripts.ps1` passes 34 checks running the real
-  PowerShell scripts against `bin\sbx.exe` with synthetic fixtures from `sbx testdata`,
-  including paths with spaces, parentheses, non-ASCII letters, and trailing backslashes.
-- Window suite: `tests\gui\Test-Gui.ps1` passes 148 checks against the WPF window and
-  its confirmations using stub scripts.
-- Real archive checks: on a Dell OptiPlex 3070, using measured boot logs without
-  modifying the machine, the engine rebuilt the real 14,859-byte `dbx` from factory
-  state. A clean 2-update history solved as `exact`/`partial`, while the machine's
-  actual history returned `hypothesis` (it needs a 33-entry version of the 2022-08-12
-  update not present in the archive, so no kit was built). Real Microsoft files pass
-  Auth2 signature verification, and a kit built from the real archive passes
-  `sbx kit-check`.
+- `go test ./...` passes 98 tests and 10 fuzz targets covering evidence types, archive
+  shapes, golden outputs (`solve.json`, `plan.json`, `order.txt`), an in-memory
+  apply/verify firmware store, Auth2 signature verification on real archived Microsoft
+  files, archive locking/WinSxS/known-files logic, and a fake-TBS boot-log suite.
+- `tests\scripts\Test-Scripts.ps1` passes 34 checks running the real PowerShell scripts
+  against `bin\sbx.exe` with `sbx testdata` fixtures, including paths with spaces,
+  parentheses, non-ASCII letters, and trailing backslashes.
+- `tests\gui\Test-Gui.ps1` passes 148 checks against the WPF window and its confirmation
+  prompts using stub scripts.
+- Read-only checks against measured boot logs from a Dell OptiPlex 3070 rebuilt its
+  14,859-byte `dbx` from factory state without modifying firmware. A clean 2-update
+  history solved as `exact`/`partial` and built a kit that passed `sbx kit-check`, while
+  the machine's actual history returned `hypothesis` because it needed a 33-entry
+  2022-08-12 update absent from the archive, so no kit was built.
 
-## Limits in 0.2.0
+## Known limits in 0.2.0
 
-- Auth2 signatures are checked in Go (RSA PKCS#1 v1.5 SHA-256) and chained to `KEK` or
-  `PK`, but SHA-1/MD5 digests and unreadable trust entries are reported as "not
-  checkable" warnings instead of silently accepted. Firmware performs its own signature
-  check on every write.
-- Kits are bound to one PC via SMBIOS UUID/serial (`--force-machine` skips only machine
-  identity) and stop if the targeted TPM protector digest is gone from the disks; 32-bit
-  `partial` kits require typing `PARTIAL`.
-- Evidence and snapshot export files are checked against `collect.json` (size and
-  SHA-256); missing or altered files halt analysis.
-- KEK updates are gathered only from files you supply (`SecureBootUpdates`, `WinSxS`,
-  `--from-dir`, or `scripts\Import-UpdatePackage.ps1` for `.msu`/`.cab`).
-  `KEKUpdateCombined.bin` and per-OEM packages are not parsed or fetched automatically,
-  and `FilterKEKByPK` keeps a KEK update only when it chains to the collected `PK`.
-- Measured boot log and PCR reads through TBS are best effort (skipped with a note if
-  unavailable in WinRE) and untested on real TPM hardware.
-- Known historical `dbxupdate.bin` versions are named by size only (14 Winbindex sizes).
-  SHA-256, KB, and date fields are not populated yet, and `PA30` delta files are
+- Some `dbx` updates shipped only inside Windows cumulative updates aren't in the public
+  `fwupd` mirror. Known historical `dbxupdate.bin` versions are named by size only (14
+  Winbindex sizes, with SHA-256, KB, and date fields empty), and `PA30` delta files are
   skipped.
-- Some Windows-only `dbx` versions shipped only inside cumulative updates are absent
-  from the public mirror.
-- Only TPM protectors sealed to PCR 7 alone or PCRs 7 and 11 are supported; PCR 11 is
-  assumed to be zero on a normal boot.
-- Secure Boot must be enabled and readable when collecting evidence, or the
-  sealed-digest search cannot be relied on.
-- Sealed-digest search runs a fast short-authority tier first and the full authority
-  tree second (adding about 7% time on a no-match). The default state limit is 50,000
-  states per pass across up to two passes (maximum 250,000), and `--max-seconds` sets a
-  wall-time cap.
-- x64 UEFI firmware only.
+- KEK updates come only from files you supply (`SecureBootUpdates`, `WinSxS`,
+  `--from-dir`, or `scripts\Import-UpdatePackage.ps1` for `.msu`/`.cab`).
+  `KEKUpdateCombined.bin` and per-OEM packages aren't parsed or fetched automatically.
+- Auth2 verification in Go covers RSA PKCS#1 v1.5 SHA-256 chained to `KEK` or `PK`.
+  SHA-1/MD5 digests and unreadable trust entries produce "not checkable" warnings
+  instead of silent passes; firmware still checks every signature itself.
+- Measured boot log and PCR reads through TBS are best effort and skipped with a note if
+  unavailable in WinRE.
+- PCR 11 is assumed to be zero on a normal boot, and Secure Boot must be on and readable
+  during collection for sealed-digest search to be reliable.
+- Sealed-digest search runs a fast short-authority tier first, then the full authority
+  tree (adding about 7% time on a no-match). Default limit is 50,000 states per pass
+  across up to two passes (cap 250,000), with `--max-seconds` for a wall-time cap.
 - `DBXUpdate-20200729.x64.bin` is skipped with a warning because it repeats a record
   inside one payload.
-- Microsoft update binaries are never committed to this repository or distributed in
-  releases.
 
 ## Repository layout
 
@@ -217,12 +198,12 @@ What has been checked:
 
 Brought to you by Rubinit.net in conjunction with pupontech.com.
 
-This project builds on public research from two earlier MIT-licensed projects,
+Built on public research from two earlier MIT-licensed projects:
 [sb-reconcile](https://github.com/anjulahettige/sb-reconcile) and
 [bitlocker-dbx-rollback](https://github.com/jpsanders/bitlocker-dbx-rollback) (the
 latter has unlocked a real laptop). Public updates come from
 [fwupd/dbx-firmware](https://github.com/fwupd/dbx-firmware), and historical file sizes
 come from [Winbindex](https://winbindex.m417z.com/).
 
-Licensed under the MIT Licence; see [LICENSE](LICENSE). Microsoft-signed update binaries
-are not part of this project and are not distributed here.
+MIT Licence; see [LICENSE](LICENSE). Microsoft-signed update binaries aren't part of
+this repository and aren't distributed in releases.
