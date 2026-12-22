@@ -145,10 +145,15 @@ jobs:
       - name: kit-check smoke
         shell: powershell
         run: |
-          $help = (& .\bin\sbx.exe help 2>&1 | Out-String)
-          if ($help -notmatch 'kit-check') { Write-Host 'kit-check is missing from sbx.exe'; exit 1 }
+          # sbx help prints to stderr; run through cmd so Windows PowerShell 5.1
+          # (ErrorActionPreference=Stop on the runner) cannot turn that into a failure.
+          $helpFile = Join-Path $env:RUNNER_TEMP 'sbx-help.txt'
+          cmd /c ".\bin\sbx.exe help > `"$helpFile`" 2>&1"
+          $helpRc = $LASTEXITCODE
+          $help = if (Test-Path -LiteralPath $helpFile) { Get-Content -Raw -LiteralPath $helpFile } else { '' }
+          if ($helpRc -ne 0 -or $help -notmatch 'kit-check') { throw "kit-check is missing from sbx.exe (help exit $helpRc)" }
           $empty = Join-Path $env:RUNNER_TEMP 'not-a-kit'
           $null = New-Item -ItemType Directory -Path $empty -Force
-          & .\bin\sbx.exe kit-check --kit $empty
-          if ($LASTEXITCODE -eq 0) { Write-Host 'kit-check accepted an empty folder'; exit 1 }
-          exit 0
+          cmd /c ".\bin\sbx.exe kit-check --kit `"$empty`" > nul 2>&1"
+          if ($LASTEXITCODE -ne 2) { throw "kit-check on an empty folder exited $LASTEXITCODE (expected 2: not a kit)" }
+          Write-Host 'kit-check exists and refused the empty folder (exit 2)'

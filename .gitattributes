@@ -1,5 +1,9 @@
-# Keep batch files CRLF on every checkout (cmd.exe needs CRLF).
+# Normalize text files to LF in the repository and on checkout (the Windows CI
+# runner checks out with core.autocrlf=true, which would give CRLF otherwise).
+* text=auto eol=lf
 *.bat text eol=crlf
 *.cmd text eol=crlf
+*.exe binary
+*.png binary
 # Saved validation evidence is hashed; never let git rewrite line endings in it.
 docs/validation/** -text
