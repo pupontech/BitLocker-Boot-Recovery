@@ -1,0 +1,74 @@
+name: Release
+
+# Push a tag such as v0.2.0. The result is a DRAFT release: read it, then publish it.
+on:
+  push:
+    tags: ['v*.*.*']
+
+permissions:
+  contents: read
+
+jobs:
+  checks:
+    uses: ./.github/workflows/ci.yml
+
+  package:
+    needs: checks
+    runs-on: windows-latest
+    timeout-minutes: 15
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Check the tag and take the notes from CHANGELOG.md
+        run: |
+          $version = (Get-Content -LiteralPath VERSION -Raw).Trim()
+          if ($env:GITHUB_REF_NAME -ne "v$version") { throw "tag $env:GITHUB_REF_NAME does not match VERSION $version" }
+
+          $notes = @()
+          $inside = $false
+          foreach ($line in Get-Content -LiteralPath CHANGELOG.md) {
+            if ($line -match '^## \[') { $inside = $line.StartsWith("## [$version]"); continue }
+            if ($line -match '^\[[^\]]+\]: ') { $inside = $false }
+            if ($inside) { $notes += $line }
+          }
+          if (-not ($notes -join '').Trim()) { throw "CHANGELOG.md has no section for $version" }
+          $notes | Set-Content -LiteralPath "$env:RUNNER_TEMP\notes.md" -Encoding utf8
+          "VERSION=$version" | Add-Content -LiteralPath $env:GITHUB_ENV
+
+      - name: Package
+        run: |
+          $name = "BitLockerBootRecovery-$env:VERSION"
+          $stage = Join-Path $env:RUNNER_TEMP $name
+          $dist = Join-Path $env:RUNNER_TEMP 'dist'
+          $null = New-Item -ItemType Directory -Path $stage, $dist, "$stage\archive" -Force
+
+          foreach ($d in 'gui', 'scripts', 'bin', 'usb', 'docs') {
+            Copy-Item -LiteralPath $d -Destination $stage -Recurse
+          }
+          # Validation evidence stays in the repository.
+          if (Test-Path "$stage\docs\validation") { Remove-Item "$stage\docs\validation" -Recurse -Force }
+          foreach ($f in 'Run-BitLockerBootRecoveryGui.bat', 'README.md', 'LICENSE', 'VERSION', 'CHANGELOG.md', 'SECURITY.md') {
+            Copy-Item -LiteralPath $f -Destination $stage
+          }
+          Copy-Item -LiteralPath archive\README.txt -Destination "$stage\archive"
+
+          # Microsoft's signed updates must never ship. They are all .bin files.
+          $bin = @(Get-ChildItem -LiteralPath $stage -Recurse -File -Filter *.bin)
+          if ($bin.Count -gt 0) { throw "update files in the package: $($bin.FullName -join ', ')" }
+
+          Compress-Archive -LiteralPath $stage -DestinationPath "$dist\$name.zip"
+          Copy-Item -LiteralPath bin\sbx.exe -Destination $dist
+          Get-ChildItem -LiteralPath $dist -File | Sort-Object Name | ForEach-Object {
+            (Get-FileHash -LiteralPath $_.FullName -Algorithm SHA256).Hash.ToLowerInvariant() + '  ' + $_.Name
+          } | Set-Content -LiteralPath "$env:RUNNER_TEMP\SHA256SUMS.txt" -Encoding ascii
+          Move-Item "$env:RUNNER_TEMP\SHA256SUMS.txt" $dist
+          Get-Content "$dist\SHA256SUMS.txt"
+
+      - name: Create the draft release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          $files = (Get-ChildItem -LiteralPath "$env:RUNNER_TEMP\dist" -File).FullName
+          gh release create $env:GITHUB_REF_NAME $files --draft --verify-tag --title "BitLocker Boot Recovery $env:VERSION" --notes-file "$env:RUNNER_TEMP\notes.md"

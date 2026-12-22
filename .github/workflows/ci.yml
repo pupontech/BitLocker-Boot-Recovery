@@ -1,0 +1,154 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+  workflow_call:
+
+permissions:
+  contents: read
+
+env:
+  # The toolchain bin\sbx.exe was built with. Keep the two in step.
+  GO_VERSION: '1.27.x'
+
+jobs:
+  engine:
+    name: Engine (vet, tests, fuzz smoke, build)
+    runs-on: windows-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-go@v5
+        with:
+          go-version: ${{ env.GO_VERSION }}
+          cache-dependency-path: src/sbx/go.sum
+
+      - name: go vet
+        working-directory: src/sbx
+        run: go vet ./...
+
+      - name: gofmt
+        working-directory: src/sbx
+        run: |
+          $bad = gofmt -l .
+          if ($LASTEXITCODE -ne 0) { throw 'gofmt failed' }
+          if ($bad) { Write-Host 'These files need gofmt -w:'; $bad; exit 1 }
+          Write-Host 'gofmt clean'
+
+      # Also runs the fuzz seed corpora and the golden files in testdata\golden.
+      - name: go test
+        working-directory: src/sbx
+        run: go test -count=1 ./...
+
+      # Runs every Fuzz* function in the package. Does nothing while there are none.
+      - name: Fuzz smoke (30 s per target)
+        working-directory: src/sbx
+        run: |
+          $listed = go test -list '^Fuzz' .
+          if ($LASTEXITCODE -ne 0) { throw 'could not list the fuzz targets' }
+          $targets = @($listed | Where-Object { $_ -match '^Fuzz\w+$' })
+          if ($targets.Count -eq 0) { Write-Host 'No fuzz targets yet.' }
+          foreach ($t in $targets) {
+            Write-Host "== $t"
+            go test -run '^$' -fuzz "^$t`$" -fuzztime 30s .
+            if ($LASTEXITCODE -ne 0) { throw "fuzz target $t failed" }
+          }
+
+      - name: Build and check versions
+        run: |
+          $want = (Get-Content -LiteralPath VERSION -Raw).Trim()
+          $committed = 'bin\sbx.exe'
+          if (-not (Test-Path -LiteralPath $committed -PathType Leaf)) { throw 'bin\sbx.exe is missing' }
+
+          $fresh = Join-Path $env:RUNNER_TEMP 'sbx.exe'
+          Push-Location src\sbx
+          go build -trimpath -buildvcs=false -ldflags "-s -w -X main.Version=$want" -o $fresh .
+          $rc = $LASTEXITCODE
+          Pop-Location
+          if ($rc -ne 0) { throw 'go build failed' }
+
+          foreach ($exe in $committed, $fresh) {
+            $full = (Resolve-Path -LiteralPath $exe).Path
+            $text = (& $full version | Out-String).Trim()
+            if ($LASTEXITCODE -ne 0) { throw "$exe version exited $LASTEXITCODE" }
+            if ($text -notmatch '(\d+\.\d+\.\d+)') { throw "$exe printed no version: $text" }
+            if ($Matches[1] -ne $want) { throw "$exe reports $($Matches[1]) but VERSION says $want" }
+            Write-Host "$exe : $text"
+          }
+
+          # A different hash is a warning only: it depends on the exact Go patch
+          # release and on the flags used for the committed build.
+          $a = (Get-FileHash -LiteralPath $committed -Algorithm SHA256).Hash
+          $b = (Get-FileHash -LiteralPath $fresh -Algorithm SHA256).Hash
+          if ($a -ne $b) {
+            Write-Host "::warning::bin\sbx.exe ($a) differs from a fresh build ($b). Rebuild it if src\sbx changed."
+          }
+
+  scripts:
+    name: Window, scripts and ASCII
+    runs-on: windows-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: ASCII check
+        shell: powershell
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $ext = '.ps1', '.psm1', '.xaml', '.json', '.md', '.html', '.txt', '.cmd', '.bat', '.yml'
+          $evidence = Join-Path $PWD 'docs\validation\'
+          $files = @()
+          foreach ($d in 'scripts', 'gui', 'docs', 'usb', 'tests', '.github') {
+            $files += @(Get-ChildItem -LiteralPath $d -Recurse -File)
+          }
+          $files += @(Get-ChildItem -LiteralPath . -File | Where-Object { $_.Extension -in '.md', '.bat' })
+          $bad = 0
+          $checked = 0
+          foreach ($f in $files) {
+            if ($f.Extension -notin $ext) { continue }
+            # Saved evidence is kept as it was collected.
+            if ($f.FullName.StartsWith($evidence, [StringComparison]::OrdinalIgnoreCase)) { continue }
+            $checked++
+            $line = 1
+            foreach ($b in [IO.File]::ReadAllBytes($f.FullName)) {
+              if ($b -eq 10) { $line++ }
+              if ($b -gt 127) { Write-Host "NOT ASCII: $($f.FullName) line $line"; $bad++; break }
+            }
+          }
+          Write-Host "$checked files checked, $bad with non-ASCII bytes"
+          if ($checked -eq 0 -or $bad -gt 0) { exit 1 }
+
+      - name: Window tests
+        shell: powershell
+        run: |
+          powershell -NoProfile -ExecutionPolicy Bypass -File tests\gui\Test-Gui.ps1
+          exit $LASTEXITCODE
+
+      # The real scripts against the committed bin\sbx.exe, with fixtures from
+      # the hidden `sbx testdata` command.
+      - name: Script tests
+        shell: powershell
+        run: |
+          if (Test-Path -LiteralPath tests\scripts\Test-Scripts.ps1) {
+            powershell -NoProfile -ExecutionPolicy Bypass -File tests\scripts\Test-Scripts.ps1
+            exit $LASTEXITCODE
+          }
+          Write-Host 'tests\scripts\Test-Scripts.ps1 does not exist yet.'
+          exit 0
+
+      # Real kits are covered by the Go tests; this checks the command exists and
+      # refuses a folder that is not a kit.
+      - name: kit-check smoke
+        shell: powershell
+        run: |
+          $help = (& .\bin\sbx.exe help 2>&1 | Out-String)
+          if ($help -notmatch 'kit-check') { Write-Host 'kit-check is missing from sbx.exe'; exit 1 }
+          $empty = Join-Path $env:RUNNER_TEMP 'not-a-kit'
+          $null = New-Item -ItemType Directory -Path $empty -Force
+          & .\bin\sbx.exe kit-check --kit $empty
+          if ($LASTEXITCODE -eq 0) { Write-Host 'kit-check accepted an empty folder'; exit 1 }
+          exit 0

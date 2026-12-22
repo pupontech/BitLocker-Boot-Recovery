@@ -1,0 +1,215 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>BitLocker Boot Recovery - How to use this tool</title>
+<style>
+  body { font-family: "Segoe UI", Arial, sans-serif; line-height: 1.5; margin: 0; background: #f6f7f9; color: #1b1f24; }
+  main { max-width: 900px; margin: 0 auto; padding: 24px 28px 60px; background: #ffffff; }
+  h1 { font-size: 26px; margin: 8px 0 4px; }
+  h2 { font-size: 19px; margin-top: 34px; border-bottom: 1px solid #d0d7de; padding-bottom: 4px; }
+  h3 { font-size: 15px; margin-top: 22px; }
+  p, li { font-size: 14.5px; }
+  code, kbd { font-family: Consolas, monospace; font-size: 13px; background: #f0f2f5; padding: 1px 5px; border-radius: 3px; }
+  pre { font-family: Consolas, monospace; font-size: 12.5px; background: #f0f2f5; padding: 10px 12px; border-radius: 5px; overflow-x: auto; }
+  table { border-collapse: collapse; width: 100%; margin: 10px 0; }
+  th, td { border: 1px solid #d0d7de; padding: 6px 9px; text-align: left; font-size: 13.5px; vertical-align: top; }
+  th { background: #f6f8fa; }
+  .note { background: #eef6ff; border-left: 4px solid #2f6fdb; padding: 8px 12px; margin: 12px 0; }
+  .warn { background: #fff4e5; border-left: 4px solid #c76a00; padding: 8px 12px; margin: 12px 0; }
+  .danger { background: #fdecec; border-left: 4px solid #b42318; padding: 8px 12px; margin: 12px 0; }
+  .lead { font-size: 15.5px; color: #3d4650; }
+  .muted { color: #57606a; font-size: 13px; }
+  ol li, ul li { margin: 3px 0; }
+</style>
+</head>
+<body>
+<main>
+<h1>BitLocker Boot Recovery</h1>
+<p class="lead">Recovers a Windows PC that asks for its BitLocker recovery key after the Secure Boot settings were reset or changed
+(for example after a BIOS reset or a firmware update) and the recovery key is not available.</p>
+<p class="muted">Brought to you by Rubinit.net in conjunction with pupontech.com</p>
+
+<div class="danger">
+<b>The three rules that keep this safe.</b>
+<ol>
+<li><b>Never clear the TPM.</b> Never use a firmware option that resets security settings ("restore factory security settings", "clear TPM", "reset platform keys to default" on some vendors). That destroys the protector this whole method relies on.</li>
+<li><b>Never write to the encrypted disk.</b> This tool does not decrypt, repair or mount the drive. Every step is read-only or writes only the Secure Boot variables the recovery needs.</li>
+<li><b>The 48-digit BitLocker recovery key always still works.</b> If you find it at any point, type it in and stop.</li>
+</ol>
+</div>
+
+<h2>What this tool does, in one paragraph</h2>
+<p>BitLocker's key is sealed in the TPM chip to a fingerprint (PCR 7) of the Secure Boot databases (<code>dbx</code>, <code>db</code>, <code>KEK</code>, <code>PK</code>).
+Firmware only lets signed Microsoft updates <i>append</i> to those databases, so a PC's <code>dbx</code> is really a history of the updates it received.
+A BIOS reset put the databases back to the factory state, the fingerprint changed, and the TPM stopped releasing the key.
+This tool collects the current databases and the fingerprint the TPM is waiting for, searches an archive of Microsoft-signed updates for the
+ordered sequence that rebuilds the old databases byte for byte, and writes a kit that applies the signed updates in that exact order.</p>
+
+<h2>What you need</h2>
+<ul>
+<li>A Windows PC for the "bench" work (any Windows 10/11 x64 PC with internet once, to build the update archive). Administrator rights: the window asks for them once.</li>
+<li>A USB flash drive or SD card for the recovery USB and the kit.</li>
+<li>On the locked PC: a way to get to a command prompt without starting Windows (WinRE). Usually: boot any Windows 10/11 setup USB or the PC's recovery environment, choose <i>Repair your computer</i> &rarr; <i>Troubleshoot</i> &rarr; <i>Advanced options</i> &rarr; <i>Command Prompt</i> (Shift+F10 also opens it from the installer).</li>
+<li>Optional but the strongest evidence: a snapshot this tool took of the PC earlier while it was working (mode 1).</li>
+<li>Optional: the hash fragments the BitLocker recovery diagnostics show on screen (8 hex digits such as <code>1a2b...9f0e</code>).</li>
+</ul>
+
+<h2>When the method can work</h2>
+<ul>
+<li>The TPM still holds its sealed copy of the BitLocker key (the TPM was not cleared; the drive is in its original PC).</li>
+<li>The recovery reason is that the Secure Boot policy changed (the screen says so, or the cause was a BIOS reset / firmware update).</li>
+<li>The firmware has its <b>factory Secure Boot keys loaded</b> (a platform key is enrolled, so Setup Mode is off) and <b>Secure Boot is on</b>. After a reset that usually means: load the factory keys and enable Secure Boot. <code>apply.cmd</code> refuses to run in Setup Mode.</li>
+<li>The firmware accepts signed updates for <code>dbx</code> from Windows or from its own update screen. Most UEFI PCs do; a few only allow <code>dbx</code> updates to be applied by Windows.</li>
+</ul>
+<p>It cannot help when the TPM was cleared, when Windows itself is broken (BitLocker is not what is stopping the boot), or when the protector is
+not a TPM protector.</p>
+
+<h2>Where things are kept</h2>
+<table>
+<tr><th>What</th><th>Where</th></tr>
+<tr><td>Run folders (evidence, reports, snapshots, kits)</td><td><code>C:\ProgramData\BitLockerBootRecovery\runs\&lt;PC&gt;-&lt;date&gt;-&lt;id&gt;</code></td></tr>
+<tr><td>Update archive</td><td><code>&lt;tool folder&gt;\archive</code> (dbx\, db\, kek\, manifest.json)</td></tr>
+<tr><td>Tools</td><td><code>&lt;tool folder&gt;\bin\sbx.exe</code> (the engine), <code>scripts\</code> (the steps), <code>docs\</code> (this guide)</td></tr>
+</table>
+<p class="muted">The finish panel of every run has a clickable path for the folder or report it produced.</p>
+
+<h2>The five modes, step by step</h2>
+
+<h3>1. Build / refresh the update archive (bench PC, once, needs internet)</h3>
+<ol>
+<li>Start the window, choose <b>Build / refresh the update archive</b>, click <b>Start</b>.</li>
+<li>It downloads the public Microsoft-signed update files of <code>github.com/fwupd/dbx-firmware</code>. Every file in the built-in list is checked byte for byte against the SHA-256 pinned inside <code>sbx.exe</code>. Files upstream added after this build are accepted if they parse as valid signed updates and are marked unpinned in <code>manifest.json</code>. It also adds the signed dbx/db updates that this PC already has in <code>C:\Windows\System32\SecureBootUpdates</code>.</li>
+<li>When the result says <b>Update archive ready</b>, you are done. Repeat this now and then (or after Windows Update on this PC) to pick up newer updates and whatever this PC's own Windows Update folder now carries.</li>
+</ol>
+<div class="note"><b>Missing a Windows-only update?</b> Some dbx versions only ship inside Windows cumulative updates. If a PC you analyze later was patched at a level the archive does not have yet, copy the <code>dbxupdate.bin</code> other PCs have in <code>C:\Windows\System32\SecureBootUpdates</code> into one folder and add it with
+<code>bin\sbx.exe archive refresh --out archive --from-dir &lt;folder&gt;</code>. The field guide (docs\Field guide.md) explains more.</div>
+
+<h3>2. Save a snapshot (healthy PC) - prevention</h3>
+<p>Do this on every client PC while it is healthy and unlocked. With a snapshot, a later lockout becomes an exact match instead of a search.</p>
+<ol>
+<li>On the healthy PC run the tool, choose <b>Save a snapshot (healthy PC)</b>, click <b>Start</b>. The window is elevated; this mode needs it.</li>
+<li>One optional dialog, <b>Copy the snapshot to another folder</b>: plug in a USB drive or have a network share ready, paste a folder on it and click <b>Use this folder</b>. Do it if you can: a snapshot left only on the PC it describes cannot be read once that PC is locked. If the folder is empty or does not exist the files go straight into it; if it already holds files, they go into a new <code>BootRecoverySnapshot-&lt;date&gt;-&lt;time&gt;</code> subfolder. Every copied file is checked against the original with SHA-256; a failed or mismatched copy is a warning on the finish panel (the snapshot on this PC is still saved). <b>Skip - keep it on this PC only</b> skips the copy.</li>
+<li>It saves into the run folder's <code>snapshot</code> subfolder:
+  <ul>
+  <li><code>export\PK KEK db dbx</code> - the current raw Secure Boot variables,</li>
+  <li><code>recovery-keys.txt</code> - every 48-digit BitLocker recovery password that <code>manage-bde</code> reports,</li>
+  <li><code>bitlocker-status.txt</code> and <code>bitlocker-protectors.txt</code> - the raw <code>manage-bde</code> output,</li>
+  <li><code>bitlocker.json</code> - the BitLocker volumes found on the raw disks, with each TPM protector's sealed PCR digest,</li>
+  <li><code>boot\</code> - the newest measured boot logs and their PCR 7 analysis,</li>
+  <li><code>collect.json</code> - machine, firmware, variable and archive summary.</li>
+  </ul></li>
+<li>The folder's permissions are restricted to SYSTEM and local Administrators because it holds the recovery key. The second copy holds the key too; on a USB drive formatted FAT32 or exFAT, or on most shares, those permissions cannot be set, so keep that drive or share safe yourself.</li>
+<li>The finish panel shows the snapshot folder (and the <b>Snapshot copy</b> folder, if you gave one) and its path is clickable. Keep it with the client's records; you will paste that folder into mode 4 if the PC later locks up.</li>
+</ol>
+
+<h3>3. Prepare a recovery USB (bench PC + USB stick)</h3>
+<ol>
+<li>Plug the USB stick (or SD card) into the bench PC. Note its drive letter (File Explorer).</li>
+<li>Choose <b>More: Prepare a recovery USB</b>, click <b>Start</b>.</li>
+<li>Type the drive letter (for example <code>E</code>) in the dialog. The system drive and internal disks are refused. Large USB flash drives and USB SSDs that Windows lists as a fixed disk are accepted when Windows reports the disk on the USB bus. A drive without enough free space for the files is refused before anything is written.</li>
+<li>A confirmation dialog names the drive and asks you to type <b>WRITE</b>. Type it and click <b>Write the USB files</b>. (Declining or closing the dialog writes nothing.)</li>
+<li>The finish panel shows <code>&lt;drive&gt;:\BitLockerBootRecovery</code> with <code>sbx.exe</code>, <code>collect.cmd</code>, <code>README.txt</code> and <code>VERSION.txt</code>, hashes verified.</li>
+</ol>
+
+<h3>4. At the locked PC: collect evidence (run from the recovery USB)</h3>
+<ol>
+<li>Boot the locked PC into WinRE's command prompt (see "What you need"). Do not start Windows.</li>
+<li>At the <code>X:\Windows\System32&gt;</code> prompt run (use your USB drive's letter):
+<pre>D:\BitLockerBootRecovery\collect.cmd</pre>
+The collector reads the firmware variables and the raw BitLocker metadata; it <b>changes nothing</b>.</li>
+<li>It prints an evidence folder on the USB drive, for example <code>D:\BitLockerBootRecovery\evidence-DESKTOP-1234-20261222-1530</code>. Unplug the USB and take it to the bench PC.</li>
+</ol>
+<p>The evidence folder contains <code>collect.json</code>, <code>export\PK KEK db dbx</code> and <code>bitlocker.json</code>. Copy the whole folder to the bench PC (for example <code>C:\Cases\</code>).</p>
+<div class="note">Check the <code>COLLECT_SUMMARY</code> line before you leave: it should say <code>secureBoot=on</code>. If it says <code>off</code> or <code>not-readable</code>, the analysis warns you and the sealed fingerprint cannot be relied on to match. Turn Secure Boot on without changing the keys, then collect again.</div>
+<div class="note">If <code>collect.cmd</code> reports that no Secure Boot variables could be read (it prints <code>PARTIAL</code>), the prompt was not the WinRE SYSTEM prompt or the PC is not booting in UEFI mode. Re-open the command prompt from WinRE and try again.</div>
+
+<h3>5. Analyze a locked PC and build the recovery kit (bench PC)</h3>
+<p>This is the core mode. Most runs ask two questions: the evidence folder and an optional snapshot. The screen-hash questions only appear when the evidence cannot answer them itself.</p>
+<ol>
+<li>Choose <b>Analyze a locked PC and build the recovery kit</b> and click <b>Start</b>.</li>
+<li><b>Evidence folder</b> (required): paste the full path of the <code>evidence-...</code> folder copied from the USB, then <b>Use this folder</b>.</li>
+<li>The console prints a short <b>evidence summary</b>: the PC model and serial, whether Secure Boot was on, the variable sizes read, and each BitLocker volume with its protectors and the PCRs its TPM policy covers. The finish panel shows the same lines. A folder without <code>collect.json</code> stops the run here.</li>
+<li><b>Prevention snapshot</b> (optional): if you saved a snapshot of this PC while it was healthy, paste the snapshot folder and click <b>Use this snapshot</b>; otherwise <b>No snapshot</b>.</li>
+<li><b>Expected dbx hash</b>, <b>Observed dbx hash</b> and <b>db hashes</b> (optional): asked <b>only when the evidence has no readable TPM protector</b> over PCR 7 (or PCRs 7 and 11). Type what the BitLocker screen's diagnostics show, 8 hex digits like <code>1a2b...9f0e</code> (or the full 64 hex digits); for db, expected and observed separated by a space. Skip any you do not have. When the evidence has a readable protector these rows show as "Not needed".</li>
+<li>The window runs the analysis on the bench PC with the default search limit of 50000 states and, if it found the update order, builds the <b>kit</b> folder in the run directory.</li>
+</ol>
+<p><b>Advanced options.</b> <b>More: Analyze with advanced options</b> runs the same steps and adds two questions at the end: the <b>search limit</b> (raise it, up to 250000, only if an earlier run said the limit was reached) and <b>historical update prefixes</b> (normally <b>None</b>; see "When no kit is built" below).</p>
+<div class="note"><b>This can take a while.</b> When it searches for the TPM's sealed fingerprint, the console prints <code>Searching the sealed PCR digest: N states explored...</code> every 200 states. If the number is going up, it is working. The default limit can take about 8 minutes, and a second pass can double that. A snapshot is much quicker.</div>
+<p>The finish panel shows the result, a clickable <b>Report</b> (<code>report.html</code>) and, when a kit was built, the clickable <b>Recovery kit</b> folder.
+The kit contains: numbered signed update files in order (<code>01-...</code>, <code>02-...</code>), <code>start-*.bin</code> and <code>target-*.bin</code>,
+<code>expect-PK/KEK/db.bin</code>, <code>plan.json</code>, <code>order.txt</code>, a copy of <code>sbx.exe</code>, and <code>apply.cmd</code> / <code>verify.cmd</code>.</p>
+
+<h4>What the result statuses mean</h4>
+<table>
+<tr><th>Status</th><th>Meaning</th><th>What to do</th></tr>
+<tr><td><b>exact</b></td><td>A snapshot's exact bytes were rebuilt and no other evidence disagreed, or a state reproduces the full 256-bit PCR digest sealed in the TPM protector.</td><td>Build/copy the kit and apply it.</td></tr>
+<tr><td><b>partial</b></td><td>The screen's 8 visible hex digits match (32 bits of evidence) - a strong lead, not proof. Read the warnings.</td><td>Apply the kit. If BitLocker still asks for the key afterwards, the evidence was not unique: re-collect evidence (the full digest or a snapshot is better) and analyze again.</td></tr>
+<tr><td><b>hypothesis</b></td><td>The history only reproduces with a shorter, historical version of an update that is not in the archive. No kit is written.</td><td>See "When no kit is built" below.</td></tr>
+<tr><td><b>ambiguous</b></td><td>More than one update sequence matches the 32-bit screen fragment and only one is listed per state.</td><td>Get the full digest (evidence folder) or a snapshot; analyze again.</td></tr>
+<tr><td><b>no_match</b></td><td>No sequence of archived updates reproduces the target from the collected variables, or the PC already equals the snapshot and there is nothing to rebuild.</td><td>Check the evidence: was the PC still in factory-key state? Is the archive complete (see the field guide)?</td></tr>
+<tr><td><b>incomplete</b></td><td>The search reached its state limit before finding (or ruling out) a match.</td><td>Run <b>More: Analyze with advanced options</b> with a higher search limit.</td></tr>
+<tr><td><b>error</b></td><td>There was nothing to match against.</td><td>See "Nothing to match" below.</td></tr>
+</table>
+<p>A snapshot is ignored if its <code>PK</code> is missing or differs from the locked PC's. It is set aside if it disagrees with the sealed fingerprint or the screen hashes. The report warns you in both cases, and the analysis carries on with the other evidence.</p>
+
+<h3>6. Copy the kit to USB, then apply it at the locked PC</h3>
+<ol>
+<li><b>Bench PC:</b> plug in the USB stick, choose <b>More: Copy a recovery kit to a USB drive</b>, click <b>Start</b>. Paste the kit folder path from the last run, type the drive letter, confirm with the typed word <b>WRITE</b>. Before and after copying, <code>sbx kit-check</code> verifies the authenticated signature, variable name and attributes of every step and the kit's sizes; a refused kit is not copied. The kit lands in <code>&lt;drive&gt;:\BitLockerRecoveryKit</code> (or a timestamped variant if that name exists), every file hash verified.</li>
+<li><b>Locked PC:</b> boot into the WinRE command prompt again with the USB plugged in, then run (your drive letter):
+<pre>D:\BitLockerRecoveryKit\apply.cmd</pre>
+Before the first write it checks the kit's integrity, Setup Mode, <code>kit-check</code> (signatures and attributes), that the kit was built for this PC (SMBIOS UUID/serial), that the TPM protector digest the kit targets is still on the disks, and that every firmware variable is in a state the kit knows. Then it writes the signed updates in order with the firmware's authenticated append, and verifies the variable after every write. A kit built from a 32-bit screen-fragment match (<b>partial</b>) additionally asks you to type <b>PARTIAL</b> before it writes. It is safe to run again; it stops at the first difference. When it says <b>SUCCESS</b>, close the window.</li>
+<li><b>Reboot into the USB once more</b> (same WinRE command prompt) and run:
+<pre>D:\BitLockerRecoveryKit\verify.cmd</pre>
+When it prints <b>VERIFIED</b>, unplug the USB and start Windows normally. BitLocker should release the drive through the TPM and Windows should start.</li>
+<li><b>First thing after Windows starts:</b> open an administrator prompt and run <code>manage-bde -protectors -get C:</code>, or check the KeyProtectors in BitLocker settings, and save the recovery key somewhere safe (Azure AD / Entra / AD / your records). Then run <b>Save a snapshot</b> on this PC so the next lockout is an exact match.</li>
+</ol>
+<div class="warn"><b>Firmware that cannot be written from Windows/WinRE:</b> some PCs reject authenticated variable writes from outside their setup screen. In that case use <code>order.txt</code> in the kit: open firmware setup, find the function that loads a Secure Boot update / dbx update file from storage, and load the numbered files <b>in the exact order listed</b>, saving after each, then reboot. The kit's target files and the report are unchanged either way. If the apply step fails with a firmware error, stop and read the message: nothing after the failing file was written.</div>
+
+<h3>Show recent runs (More)</h3>
+<p>To find a report from an earlier run without digging through <code>C:\ProgramData\BitLockerBootRecovery\runs</code>: choose <b>More: Show recent runs</b>, click <b>Start</b>. The console lists the last 20 runs, newest first, each with its date, mode and result (<b>ok</b>, <b>problem</b> or <b>no result</b>). Then the <b>Run number (1 = newest)</b> dialog asks which one you want: type its number and click <b>Show this run</b>, or click <b>Use the newest run</b>. The finish panel shows the <b>Chosen report</b> path: the run's <code>report.html</code>, or its <code>result.json</code> when that run wrote no report. This mode only reads; it changes nothing and opens nothing by itself.</p>
+
+<h2>When no kit is built (status hypothesis or no_match)</h2>
+<ol>
+<li><b>hypothesis</b> - Microsoft re-issued some dbx update files in place with more entries. A PC that installed the earlier, shorter version has a firmware list that no file in the archive produces from the factory state. The report names the needed historical version (for example "33-entry prefix of DBXUpdate-20220812.x64.bin"). The solver tries the common historical sizes by itself; you can also give an explicit one in the "Historical update prefixes" dialog of <b>More: Analyze with advanced options</b> as <code>fwupd-DBXUpdate-20220812.x64.bin:33</code> (the <code>fwupd-</code> prefix is optional). To finish, obtain the original signed historical file (another Windows PC at that patch level, a vendor package, the Windows Update package it came in - see docs\Field guide.md) and add it to the archive with <code>sbx archive refresh --out archive --from-dir &lt;folder&gt;</code>, then analyze again. Nothing unsigned is ever written to firmware.</li>
+<li><b>no_match</b> - the archive may be missing an update this PC received. Add the <code>dbxupdate.bin</code> / <code>DBUpdate*.bin</code> files from PCs at other patch levels, or an extra folder, then analyze again. Check also that the PC was really in its factory-key state when the evidence was collected (the field guide describes the firmware steps: Secure Boot off, clear the Secure Boot keys, load factory keys, Secure Boot on - never "clear TPM").</li>
+<li><b>"skipped ... signed by ..., which is not in this PC's KEK database"</b> - Microsoft signs some newer updates with its 2023 KEK certificate, and a PC with only the 2011 one cannot accept them. The analysis leaves them out. If you need one, add a copy signed with the 2011 certificate. If the PC had the 2023 certificate before the reset, restore that first and collect evidence again. Do not add a certificate the PC did not have. See "When the signer is not in the KEK" in docs\Field guide.md.</li>
+<li><b>"already equal the target state"</b> - there is nothing to apply, so no kit is built. <code>dbx</code> is not what changed; check <code>KEK</code>, <code>db</code> and <code>PK</code>.</li>
+<li><b>Nothing to match</b> - if you gave no snapshot, no screen hashes and the evidence has no readable TPM protector, the tool says there is no target evidence. Re-collect the evidence folder (it contains the BitLocker metadata) or get the hashes from the BitLocker recovery diagnostics.</li>
+</ol>
+
+<h2>Safety and privacy notes</h2>
+<ul>
+<li><b>Nothing here cracks encryption.</b> The updates are Microsoft-signed; the TPM still performs its full cryptographic check. The only thing changed is the firmware's Secure Boot database, restored to the state it was in before the reset.</li>
+<li><b>Evidence contains no secrets.</b> The evidence folder holds public firmware variables and the public PCR digest sealed in the key protector. The bench analysis needs no BitLocker recovery key, no TPM secret and no disk image.</li>
+<li><b>Snapshots contain the recovery key in plain text</b> (<code>recovery-keys.txt</code>, permissions restricted to SYSTEM and Administrators). Treat a snapshot like any other secret; store it encrypted.</li>
+<li><b>The window saves child output</b> to the run folder. Do not type passwords or recovery keys into any dialog of this tool; none of them asks for one.</li>
+<li><b>Update files are checked in Go and again by the firmware.</b> Every update's Auth2 PKCS#7 signature is verified (RSA PKCS#1 v1.5, SHA-256) and the signer is chained by public key to the PC's collected KEK (or PK for KEK updates); <code>kit-check</code>, <code>apply</code> and the USB copy repeat the check. Files from the pinned list are also checked against their SHA-256. Digests using SHA-1/MD5 or unreadable trust entries are reported as "not checkable" warnings. Inferred historical prefixes are never written to firmware.</li>
+<li><b>Evidence is checked and kits are bound to the PC.</b> Export files are verified against <code>collect.json</code> (size and SHA-256); a kit records the PC's SMBIOS UUID/serial and the sealed digest, and <code>apply</code> refuses another PC or a TPM protector that is gone.</li>
+<li>The tool never contacts the network except in <b>Build / refresh the update archive</b>, which downloads only public update files from <code>github.com/fwupd/dbx-firmware</code> and verifies pinned SHA-256 hashes.</li>
+</ul>
+
+<h2>Command line (advanced)</h2>
+<p>Every mode is scriptable through <code>bin\sbx.exe</code>; run <code>bin\sbx.exe help</code> for the list. The main commands:</p>
+<pre>sbx archive refresh --out archive [--from-dir DIR] [--offline]
+sbx snapshot  --out DIR
+sbx collect   --out DIR
+sbx solve     --evidence DIR --archive DIR --out DIR [--reference SNAPSHOT] [--expected-dbx X] [--observed-dbx X]
+              [--expected-db X] [--observed-db X] [--max-states N] [--hypothesis FILE:ENTRIES]
+sbx kit       --solve solve.json --evidence DIR --archive DIR --out KITDIR
+sbx apply     --kit KITDIR [--dry-run]
+sbx verify    --kit KITDIR</pre>
+<p>Exit codes of <code>sbx solve</code>: 0 match found (exact, partial or hypothesis); 4 no match or ambiguous; 3 incomplete, no usable evidence, a malformed hash or an observed hash that does not match; 1 usage or I/O error.</p>
+<p>Exit codes of <code>scripts\Invoke-RecoveryAnalysis.ps1</code>: 0 kit built; 2 lead found but no kit; 3 could not start, inconsistent evidence or nothing to match; 4 no match or incomplete; 1 bad input or I/O error.</p>
+
+<h2>Credits and licence</h2>
+<p>Built on the published work of the open-source Secure Boot recovery community, in particular
+<a href="https://github.com/anjulahettige/sb-reconcile">sb-reconcile</a> and
+<a href="https://github.com/jpsanders/bitlocker-dbx-rollback">bitlocker-dbx-rollback</a> (both MIT).
+The public update mirror is <a href="https://github.com/fwupd/dbx-firmware">fwupd/dbx-firmware</a>; the historical file sizes come from
+<a href="https://winbindex.m417z.com/">Winbindex</a>. See docs\Prior art.md for the full survey.</p>
+<p>Brought to you by Rubinit.net in conjunction with pupontech.com</p>
+</main>
+</body>
+</html>
