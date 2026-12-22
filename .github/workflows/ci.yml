@@ -157,3 +157,6 @@ jobs:
           cmd /c ".\bin\sbx.exe kit-check --kit `"$empty`" > nul 2>&1"
           if ($LASTEXITCODE -ne 2) { throw "kit-check on an empty folder exited $LASTEXITCODE (expected 2: not a kit)" }
           Write-Host 'kit-check exists and refused the empty folder (exit 2)'
+          # The runner appends `exit $LASTEXITCODE`; clear the expected 2 so the step succeeds.
+          $global:LASTEXITCODE = 0
+          exit 0
