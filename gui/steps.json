@@ -1,0 +1,309 @@
+{
+  "SchemaVersion": 2,
+  "Note": "The single list of steps the window can run. It only NAMES the tool's own scripts and their arguments, in order. Never put the tool's logic here or in the window. Schema: skills/script-gui/references/catalog.md in github.com/pupontech/Script-Gui-Architecture.",
+  "Tool": {
+    "Title": "BitLocker Boot Recovery",
+    "RequireAdmin": true,
+    "RunRootBase": "%ProgramData%\\BitLockerBootRecovery\\runs",
+    "VersionFile": "VERSION",
+    "Footer": "",
+    "Credit": "both",
+    "PowerWarning": true,
+    "KeepAwake": true,
+    "HelpFile": "docs\\How to use.html",
+    "HelpText": "How to use this tool",
+    "MoreText": "More: recovery USB, copying a kit, advanced analysis and recent runs",
+    "DoneText": "Finished.",
+    "LockedText": "A step that writes to a USB drive or builds the analysis output is in progress. Closing now can leave it half written. Wait for this step to finish."
+  },
+  "Modes": {
+    "Snapshot": {
+      "Phase": "SNAPSHOT", "RunRoot": "new",
+      "Label": "Save a snapshot (healthy PC)",
+      "Description": "Prevention. Saves this unlocked PC's BitLocker recovery key, Secure Boot variables, measured boot logs and TPM-sealed PCR digest, so a later lockout becomes an exact match instead of a search. Changes nothing on the PC."
+    },
+    "Analyze": {
+      "Phase": "ANALYZE", "RunRoot": "new",
+      "Label": "Analyze a locked PC and build the recovery kit",
+      "Description": "Bench PC. Takes the evidence folder from the recovery USB and shows what it holds, then asks for a prevention snapshot (optional) and, only when the evidence has no readable TPM protector, the hashes shown on the BitLocker screen. Finds the ordered Microsoft-signed updates that rebuild the Secure Boot state the TPM expects and writes a kit folder with apply.cmd."
+    },
+    "AnalyzeAdv": {
+      "Phase": "ANALYZE_ADV", "RunRoot": "new", "Group": "More",
+      "Label": "Analyze with advanced options",
+      "Description": "The same analysis, plus two extra questions: the search limit (raise it only when an earlier run said the state limit was reached) and historical update prefixes (FILE:ENTRIES), for a PC that installed an earlier, shorter version of a signed update."
+    },
+    "Archive": {
+      "Phase": "ARCHIVE", "RunRoot": "new",
+      "Label": "Build / refresh the update archive",
+      "Description": "Downloads the pinned public Microsoft-signed Secure Boot updates and collects this PC's own Windows Update copies into the tool's archive folder. Needs internet. Run once before the first analysis."
+    },
+    "Usb": {
+      "Phase": "USB", "RunRoot": "new", "Group": "More",
+      "Label": "Prepare a recovery USB",
+      "Description": "Writes the evidence collector (sbx.exe + collect.cmd) onto a removable USB drive, to be run from the locked PC's WinRE command prompt."
+    },
+    "CopyKit": {
+      "Phase": "COPY", "RunRoot": "new", "Group": "More",
+      "Label": "Copy a recovery kit to a USB drive",
+      "Description": "Copies the kit built by Analyze onto a removable USB drive and verifies every file hash. The kit folder is self-contained (updates, plan, sbx.exe, apply.cmd, verify.cmd)."
+    },
+    "RecentRuns": {
+      "Phase": "RECENT", "RunRoot": "new", "Group": "More",
+      "Label": "Show recent runs",
+      "Description": "Lists the last 20 runs of this tool on this PC (date, mode, result) and shows the path of the report of the one you choose. Changes nothing; the finish panel offers the report."
+    }
+  },
+  "Asks": {
+    "Evidence": {
+      "Title": "Evidence folder",
+      "Message": "Paste the full path of the evidence-... folder you copied from the recovery USB to this PC. It contains collect.json, an export folder and bitlocker.json.",
+      "Input": { "Key": "Evidence", "Label": "Evidence folder copied from the recovery USB", "Default": "" },
+      "AcceptText": "Use this folder"
+    },
+    "Snapshot": {
+      "Title": "Prevention snapshot (optional)",
+      "Message": "If you saved a snapshot of this PC while it was healthy (Save a snapshot mode), paste its snapshot folder here. Its exact variables make the analysis exact. Leave this out if you have none.",
+      "Input": { "Key": "Snapshot", "Label": "Snapshot folder (optional)", "Default": "" },
+      "AcceptText": "Use this snapshot", "RefuseText": "No snapshot"
+    },
+    "ExpectedDbx": {
+      "Title": "Expected dbx hash from the BitLocker screen (optional)",
+      "Message": "Asked because the evidence folder has no readable TPM protector. Type the expected dbx hash that the BitLocker recovery diagnostics show, as 8 hex digits (xxxx...xxxx) or the full 64 hex digits. Leave empty if you do not have it.",
+      "Input": { "Key": "ExpectedDbx", "Label": "Expected dbx hash (xxxx...xxxx, optional)", "Default": "" },
+      "AcceptText": "Next", "RefuseText": "Skip"
+    },
+    "ObservedDbx": {
+      "Title": "Observed dbx hash from the BitLocker screen (optional)",
+      "Message": "Type the observed dbx hash shown next to the expected one. It is checked against the collected dbx export, so a typo is caught. Leave empty to skip.",
+      "Input": { "Key": "ObservedDbx", "Label": "Observed dbx hash (xxxx...xxxx, optional)", "Default": "" },
+      "AcceptText": "Next", "RefuseText": "Skip"
+    },
+    "DbHashes": {
+      "Title": "db hashes from the BitLocker screen (optional)",
+      "Message": "Usually left empty: the db database rarely differs after a reset. If the diagnostics show expected/observed db hashes, type them separated by a space (expected first).",
+      "Input": { "Key": "DbHashes", "Label": "Expected then observed db hash (optional)", "Default": "" },
+      "AcceptText": "Next", "RefuseText": "Skip"
+    },
+    "SearchLimit": {
+      "Title": "Search limit",
+      "Message": "How many distinct update states the solver may visit (default 50000). Raise it only if an earlier run said the state limit was reached.",
+      "Input": { "Key": "MaxStates", "Label": "State limit", "Default": "50000" },
+      "AcceptText": "Use this limit", "RefuseText": "Use the default 50000"
+    },
+    "HypothesesAsk": {
+      "Title": "Historical update prefixes (advanced, optional)",
+      "Message": "Only if you know the PC installed an earlier, shorter version of a signed update: type FILE:ENTRIES such as fwupd-DBXUpdate-20220812.x64.bin:33 (the fwupd- prefix is optional; several separated by semicolons). The solver also tries prefixes derived from known historical file sizes by itself. Leave empty normally.",
+      "Input": { "Key": "Hypotheses", "Label": "Prefix hypotheses FILE:ENTRIES (optional)", "Default": "" },
+      "AcceptText": "Use these", "RefuseText": "None"
+    },
+    "Drive": {
+      "Title": "USB drive letter",
+      "Message": "Type the drive letter of the removable USB flash drive or SD card (for example E). The Windows system drive is refused; files go into a new folder on the drive.",
+      "Input": { "Key": "Drive", "Label": "USB drive letter", "Default": "" },
+      "AcceptText": "Use this drive"
+    },
+    "KitDir": {
+      "Title": "Kit folder",
+      "Message": "Paste the full path of the kit folder that Analyze built (shown on the finish panel as Recovery kit).",
+      "Input": { "Key": "KitDir", "Label": "Kit folder", "Default": "" },
+      "AcceptText": "Use this kit"
+    },
+    "SnapshotCopy": {
+      "Title": "Copy the snapshot to another folder (optional)",
+      "Message": "Optional, and worth doing: paste a folder on a USB drive or a network share to keep a second copy of the snapshot. A snapshot left only on the PC it describes cannot be read once that PC is locked. The copy is checked file by file (SHA-256). An empty folder receives the files directly; a folder that already holds files gets a new BootRecoverySnapshot-<date> subfolder. The snapshot holds the recovery keys: keep that drive or share safe.",
+      "Input": { "Key": "SnapshotCopy", "Label": "Copy the snapshot to another folder", "Default": "" },
+      "AcceptText": "Use this folder", "RefuseText": "Skip - keep it on this PC only"
+    },
+    "RunPick": {
+      "Title": "Which run?",
+      "Message": "The list of recent runs is shown in the console above (1 = newest). Type the number of the run whose report you want. An empty or unknown number shows the newest run.",
+      "Input": { "Key": "RunPick", "Label": "Run number (1 = newest)", "Default": "1" },
+      "AcceptText": "Show this run", "RefuseText": "Use the newest run"
+    }
+  },
+  "Prompts": [
+    {
+      "Id": "WriteUsb",
+      "Needles": ["Type WRITE to write the recovery USB files:"],
+      "Scripts": ["scripts\\New-RecoveryUsb.ps1"],
+      "Title": "Write the recovery USB",
+      "Message": "The collector files (sbx.exe, collect.cmd, README.txt, VERSION.txt) will be written to the removable drive you chose, into its BitLockerBootRecovery folder. Files of the same name there are replaced.",
+      "TypeWord": "WRITE",
+      "Buttons": [
+        { "Text": "Write the USB files", "Send": "{Typed}", "NeedsWord": true },
+        { "Text": "Do not write", "Send": "n" }
+      ],
+      "Refuse": "n",
+      "Lock": true
+    },
+    {
+      "Id": "WriteKit",
+      "Needles": ["Type WRITE to copy the recovery kit to the USB drive:"],
+      "Scripts": ["scripts\\Copy-KitToUsb.ps1"],
+      "Title": "Copy the recovery kit",
+      "Message": "The kit folder (numbered signed updates, plan.json, start and target bytes, sbx.exe, apply.cmd, verify.cmd) will be copied into a new folder on the removable drive you chose, with every hash verified.",
+      "TypeWord": "WRITE",
+      "Buttons": [
+        { "Text": "Copy the kit", "Send": "{Typed}", "NeedsWord": true },
+        { "Text": "Do not copy", "Send": "n" }
+      ],
+      "Refuse": "n",
+      "Lock": true
+    }
+  ],
+  "Steps": [
+    {
+      "Id": "1", "Title": "Check the tool",
+      "Calls": [
+        {
+          "Script": "scripts\\Test-ToolReadiness.ps1",
+          "Args": ["-OutDir", "{RunRoot}", { "When": ["Phase:ANALYZE"], "Args": ["-NeedArchive"] }, { "When": ["Phase:ANALYZE_ADV"], "Args": ["-NeedArchive"] }],
+          "OnNonZero": "Stop",
+          "StopMessage": "The tool is not ready for this mode. Read the message above."
+        }
+      ]
+    },
+    {
+      "Id": "2", "Title": "Save the snapshot", "Phases": ["SNAPSHOT"],
+      "Calls": [
+        { "Script": "scripts\\Use-Answer.ps1", "Args": ["-OutDir", "{RunRoot}", "-Name", "SnapshotCopy", "-Value", "{Answer:SnapshotCopy}"], "Ask": "SnapshotCopy", "When": ["Answer:SnapshotCopy"], "SkipText": "Skipped - snapshot stays on this PC only" },
+        {
+          "Script": "scripts\\Save-BootSnapshot.ps1",
+          "Args": ["-OutDir", "{RunRoot}", { "When": ["Answer:SnapshotCopy"], "Args": ["-CopyTo", "{Answer:SnapshotCopy}"] }],
+          "OnNonZero": "Warn", "NonZeroText": "The snapshot step reported a problem - read the notes in the results.",
+          "RequireOutput": "{RunRoot}\\result.json",
+          "ExitCodes": {
+            "1": { "Status": "Failed", "Message": "The snapshot was not saved - read the message above.", "Stop": true },
+            "2": { "Status": "Warn", "Message": "The snapshot could not be completed cleanly - read the message and notes above." }
+          }
+        }
+      ]
+    },
+    {
+      "Id": "2", "Title": "What the evidence includes", "Phases": ["ANALYZE", "ANALYZE_ADV"],
+      "Calls": [
+        { "Script": "scripts\\Use-Answer.ps1", "Args": ["-OutDir", "{RunRoot}", "-Name", "Evidence", "-Value", "{Answer:Evidence}"], "Ask": "Evidence" },
+        {
+          "Script": "scripts\\Get-EvidenceSummary.ps1",
+          "Args": ["-OutDir", "{RunRoot}", "-Evidence", "{Answer:Evidence}"],
+          "OnNonZero": "Warn", "NonZeroText": "The evidence summary could not be read - the screen hashes will be asked for.",
+          "ExitCodes": {
+            "2": { "Status": "Failed", "Message": "That is not an evidence folder from the recovery USB - read the message above and start Analyze again.", "Stop": true }
+          }
+        },
+        { "Script": "scripts\\Use-Answer.ps1", "Args": ["-OutDir", "{RunRoot}", "-Name", "Snapshot", "-Value", "{Answer:Snapshot}"], "Ask": "Snapshot" },
+        { "Script": "scripts\\Use-Answer.ps1", "Args": ["-OutDir", "{RunRoot}", "-Name", "ExpectedDbx", "-Value", "{Answer:ExpectedDbx}"], "Ask": "ExpectedDbx", "When": ["Exists:{RunRoot}\\needs-hashes.flag"], "SkipText": "Not needed - the evidence has a readable TPM protector." },
+        { "Script": "scripts\\Use-Answer.ps1", "Args": ["-OutDir", "{RunRoot}", "-Name", "ObservedDbx", "-Value", "{Answer:ObservedDbx}"], "Ask": "ObservedDbx", "When": ["Exists:{RunRoot}\\needs-hashes.flag"], "SkipText": "Not needed - the evidence has a readable TPM protector." },
+        { "Script": "scripts\\Use-Answer.ps1", "Args": ["-OutDir", "{RunRoot}", "-Name", "DbHashes", "-Value", "{Answer:DbHashes}"], "Ask": "DbHashes", "When": ["Exists:{RunRoot}\\needs-hashes.flag"], "SkipText": "Not needed - the evidence has a readable TPM protector." },
+        { "Script": "scripts\\Use-Answer.ps1", "Args": ["-OutDir", "{RunRoot}", "-Name", "SearchLimit", "-Value", "{Answer:MaxStates}"], "Ask": "SearchLimit", "Phases": ["ANALYZE_ADV"] },
+        { "Script": "scripts\\Use-Answer.ps1", "Args": ["-OutDir", "{RunRoot}", "-Name", "Hypotheses", "-Value", "{Answer:Hypotheses}"], "Ask": "HypothesesAsk", "Phases": ["ANALYZE_ADV"] }
+      ]
+    },
+    {
+      "Id": "3", "Title": "Analyze and build the recovery kit", "Phases": ["ANALYZE", "ANALYZE_ADV"],
+      "Calls": [
+        {
+          "Script": "scripts\\Invoke-RecoveryAnalysis.ps1",
+          "Args": [
+            "-OutDir", "{RunRoot}", "-Evidence", "{Answer:Evidence}",
+            { "When": ["Answer:Snapshot"], "Args": ["-Snapshot", "{Answer:Snapshot}"] },
+            { "When": ["Answer:ExpectedDbx"], "Args": ["-ExpectedDbx", "{Answer:ExpectedDbx}"] },
+            { "When": ["Answer:ObservedDbx"], "Args": ["-ObservedDbx", "{Answer:ObservedDbx}"] },
+            { "When": ["Answer:DbHashes"], "Args": ["-DbHashes", "{Answer:DbHashes}"] },
+            { "When": ["Answer:MaxStates"], "Args": ["-MaxStates", "{Answer:MaxStates}"] },
+            { "When": ["Answer:Hypotheses"], "Args": ["-Hypotheses", "{Answer:Hypotheses}"] }
+          ],
+          "OnNonZero": "Warn", "NonZeroText": "The analysis did not build a kit.",
+          "RequireOutput": "{RunRoot}\\result.json",
+          "ExitCodes": {
+            "1": { "Status": "Failed", "Message": "The analysis could not run - read the message above.", "Stop": true },
+            "2": { "Status": "Alert", "Message": "A lead was found but no kit was built (or more than one state matches) - read the report.", "Stop": false },
+            "3": { "Status": "Alert", "Message": "The analysis could not start or the evidence is inconsistent - read the report.", "Stop": false },
+            "4": { "Status": "Warn", "Message": "No kit: no match in the archived updates, or the search limit was reached - read the report.", "Stop": false }
+          }
+        }
+      ]
+    },
+    {
+      "Id": "2", "Title": "Refresh the update archive", "Phases": ["ARCHIVE"],
+      "Calls": [
+        {
+          "Script": "scripts\\Update-UpdateArchive.ps1",
+          "Args": ["-OutDir", "{RunRoot}"],
+          "OnNonZero": "Warn", "Retry": true, "NonZeroText": "The update archive is incomplete.",
+          "RequireOutput": "{RunRoot}\\result.json",
+          "ExitCodes": {
+            "2": { "Status": "Alert", "Message": "The update archive could not be completed - read the notes in the results." }
+          }
+        }
+      ]
+    },
+    {
+      "Id": "2", "Title": "Choose the USB drive", "Phases": ["USB"],
+      "Calls": [
+        { "Script": "scripts\\Use-Answer.ps1", "Args": ["-OutDir", "{RunRoot}", "-Name", "Drive", "-Value", "{Answer:Drive}"], "Ask": "Drive" }
+      ]
+    },
+    {
+      "Id": "3", "Title": "Write the recovery USB", "Destructive": true, "Phases": ["USB"],
+      "Calls": [
+        {
+          "Script": "scripts\\New-RecoveryUsb.ps1",
+          "Args": ["-OutDir", "{RunRoot}", "-Drive", "{Answer:Drive}"],
+          "Prompts": ["WriteUsb"],
+          "OnNonZero": "Warn", "NonZeroText": "The recovery USB was not written.",
+          "RequireOutput": "{RunRoot}\\result.json",
+          "ExitCodes": {
+            "3": { "Status": "Done", "Message": "Not written - you declined.", "Counts": false }
+          }
+        }
+      ]
+    },
+    {
+      "Id": "2", "Title": "Choose the kit and the drive", "Phases": ["COPY"],
+      "Calls": [
+        { "Script": "scripts\\Use-Answer.ps1", "Args": ["-OutDir", "{RunRoot}", "-Name", "KitDir", "-Value", "{Answer:KitDir}"], "Ask": "KitDir" },
+        { "Script": "scripts\\Use-Answer.ps1", "Args": ["-OutDir", "{RunRoot}", "-Name", "Drive", "-Value", "{Answer:Drive}"], "Ask": "Drive" }
+      ]
+    },
+    {
+      "Id": "3", "Title": "Copy the recovery kit to USB", "Destructive": true, "Phases": ["COPY"],
+      "Calls": [
+        {
+          "Script": "scripts\\Copy-KitToUsb.ps1",
+          "Args": ["-OutDir", "{RunRoot}", "-KitDir", "{Answer:KitDir}", "-Drive", "{Answer:Drive}"],
+          "Prompts": ["WriteKit"],
+          "OnNonZero": "Warn", "NonZeroText": "The recovery kit was not copied.",
+          "RequireOutput": "{RunRoot}\\result.json",
+          "ExitCodes": {
+            "3": { "Status": "Done", "Message": "Not copied - you declined.", "Counts": false }
+          }
+        }
+      ]
+    },
+    {
+      "Id": "2", "Title": "Show recent runs", "Phases": ["RECENT"],
+      "Calls": [
+        {
+          "Script": "scripts\\Show-RecentRuns.ps1",
+          "Args": ["-OutDir", "{RunRoot}", "-ListOnly"],
+          "OnNonZero": "Warn", "NonZeroText": "No earlier run was found.",
+          "ExitCodes": {
+            "1": { "Status": "Warn", "Message": "No earlier run was found in the runs folder - run a mode first.", "Stop": true }
+          }
+        },
+        {
+          "Script": "scripts\\Show-RecentRuns.ps1",
+          "Args": ["-OutDir", "{RunRoot}", "-Pick", "{Answer:RunPick}"],
+          "Ask": "RunPick",
+          "OnNonZero": "Warn", "NonZeroText": "No earlier run was found.",
+          "RequireOutput": "{RunRoot}\\result.json",
+          "ExitCodes": {
+            "1": { "Status": "Warn", "Message": "No earlier run was found in the runs folder - run a mode first." }
+          }
+        }
+      ]
+    }
+  ],
+  "Results": []
+}
