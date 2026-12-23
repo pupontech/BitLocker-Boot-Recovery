@@ -162,6 +162,7 @@ function New-AnalysisReport {
             $evText = ''
             if ($m.PSObject.Properties.Name -contains 'evidence') { $evText = (@($m.evidence) -join ', ') }
             [void]$sb.AppendLine('<p>Evidence: <b>' + (& $e $evText) + '</b>')
+            if ($m.PSObject.Properties.Name -contains 'appendMode' -and $m.appendMode) { [void]$sb.AppendLine('<br>Firmware append layout: <code>' + (& $e ([string]$m.appendMode)) + '</code>') }
             if ($m.PSObject.Properties.Name -contains 'computedPcr7' -and $m.computedPcr7) { [void]$sb.AppendLine('<br>Predicted PCR 7: <code>' + (& $e $m.computedPcr7) + '</code>') }
             if ($m.PSObject.Properties.Name -contains 'authorities' -and @($m.authorities).Count -gt 0) { [void]$sb.AppendLine('<br>Boot authority db entries: <code>' + (& $e ((@($m.authorities) -join ', '))) + '</code>') }
             [void]$sb.AppendLine('</p>')

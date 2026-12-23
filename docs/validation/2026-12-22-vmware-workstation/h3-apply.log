@@ -1,0 +1,17 @@
+2026-12-23T05:58:02Z  === sbx apply (dry-run=true) kit=D:\BitLockerRecoveryKit host= match=exact
+2026-12-23T05:58:02Z  kit-check: kit-check OK: 1 steps verified
+2026-12-23T05:58:02Z  machine check: SMBIOS UUID matches (UUID 99A14D56-3705-4D71-73E0-037D5F292CDD serial VMware-56 4d a1 99 05 37 71 4d-73 e0 03 7d 5f 29 2c dd)
+2026-12-23T05:58:02Z  sealed digest check: a TPM protector with the kit's sealed PCR digest is present
+2026-12-23T05:58:02Z  PK: matches the evidence (45 bytes)
+2026-12-23T05:58:02Z  KEK: matches the evidence (3066 bytes)
+2026-12-23T05:58:02Z  db: would write 01-fwupd-DBUpdateOROM2023.bin -> 9654 bytes (1 new entries)
+2026-12-23T05:58:02Z  dbx: already at the target state (17448 bytes)
+2026-12-23T05:58:10Z  === sbx apply (dry-run=false) kit=D:\BitLockerRecoveryKit host= match=exact
+2026-12-23T05:58:10Z  kit-check: kit-check OK: 1 steps verified
+2026-12-23T05:58:10Z  machine check: SMBIOS UUID matches (UUID 99A14D56-3705-4D71-73E0-037D5F292CDD serial VMware-56 4d a1 99 05 37 71 4d-73 e0 03 7d 5f 29 2c dd)
+2026-12-23T05:58:10Z  sealed digest check: a TPM protector with the kit's sealed PCR digest is present
+2026-12-23T05:58:10Z  PK: matches the evidence (45 bytes)
+2026-12-23T05:58:10Z  KEK: matches the evidence (3066 bytes)
+2026-12-23T05:58:10Z  db: writing 01-fwupd-DBUpdateOROM2023.bin (4840 bytes)
+2026-12-23T05:58:11Z  db: 01-fwupd-DBUpdateOROM2023.bin accepted; now 9654 bytes (1 new entries)
+2026-12-23T05:58:11Z  dbx: already at the target state (17448 bytes)

@@ -1,33 +1,56 @@
 # BitLocker Boot Recovery
 
-Rebuilds Windows Secure Boot databases after a BIOS reset so a TPM-only BitLocker volume
-unlocks again on its own.
+> [!WARNING]
+> **FOR TESTING ONLY.** This build has passed automated tests and 3-VM VMware Workstation
+> validation, not real physical PCs yet. Only run lockout or BIOS-reset tests on spare
+> machines you own after backing up the 48-digit BitLocker recovery key off the PC.
+> Never clear the TPM. For Dell and HP testing, start with the read-only preflight check
+> in `tests/hardware/` (or download the Hardware Test Kit zip from Releases).
 
 Version 0.2.0. Brought to you by Rubinit.net in conjunction with pupontech.com.
 
 Status: no PC has been unlocked with this tool yet. Reading firmware variables in WinRE,
-writing `dbx` with `apply.cmd`, and unlocking BitLocker after a reboot haven't been run
-on physical hardware. Check `https://aka.ms/myrecoverykey`, Entra ID, Active Directory,
-and local records for the 48-digit recovery key before changing firmware variables.
+writing `dbx` with `apply.cmd`, and unlocking BitLocker after a reboot have passed in
+VMware Workstation VMs, not on physical hardware. Check `https://aka.ms/myrecoverykey`,
+Entra ID, Active Directory, and local records for the 48-digit recovery key before
+changing firmware variables.
 
-When a BIOS reset or firmware update restores factory Secure Boot keys, it wipes the
-`dbx` (and sometimes `db` or `KEK`) entries Windows Update appended over the years. That
-changes PCR 7. The TPM stops unsealing the BitLocker volume key, and Windows stops at
-the recovery key screen.
+## What this does
 
-This tool reads the locked PC's current Secure Boot variables and the PCR digest sealed
-inside its BitLocker TPM protector on disk. It searches a local archive of
-Microsoft-signed updates for the ordered sequence that reconstructs the prior databases,
-then builds a self-contained recovery kit to apply them. Nothing gets cracked, the TPM
-isn't touched, and the encrypted partition is never written to. The TPM still runs its
-normal check and decides whether to release the key.
+A BIOS update or a factory-defaults reset often wipes the Secure Boot updates that
+Windows Update installed over the years (`dbx`, and sometimes `db` or `KEK`). Your files
+are still intact, and the TPM chip still holds your BitLocker key. The lock happens
+because the TPM hashes those Secure Boot lists into PCR 7 on every boot. Once the lists
+revert to factory defaults, that hash changes, so the TPM refuses to release the key and
+Windows stops at the blue BitLocker recovery screen.
 
-You work across two machines. On a Windows bench PC, `Run-BitLockerBootRecoveryGui.bat`
-opens a PowerShell 5.1 WPF window (built on script-gui) over a single Go binary,
-`bin\sbx.exe`. Put the read-only collector on a USB drive, run it from the locked PC's
-WinRE command prompt, analyze the collected folder on the bench PC, then run `apply.cmd`
-and `verify.cmd` back in WinRE. Don't clear the TPM, don't write to or repair the
-encrypted drive, and stop if the 48-digit key turns up.
+This tool does not crack BitLocker, bypass encryption, touch the TPM, or write to your
+encrypted Windows drive. It figures out which official Microsoft-signed Secure Boot
+updates were on the PC before the reset, then applies those exact Microsoft files back
+to the firmware in the same order. Once the firmware lists match what they were before,
+the TPM sees the PCR 7 value it expects on the next boot and unlocks Windows on its own.
+
+## How it works
+
+You work across two machines: a working Windows bench PC running the GUI
+(`Run-BitLockerBootRecoveryGui.bat` over `bin\sbx.exe`) and a USB drive you plug into
+the locked PC at a WinRE command prompt.
+
+1. **Read the locked PC (read-only).** Boot the locked PC into WinRE and run
+   `collect.cmd` from the USB drive. It saves the PC's current Secure Boot variables and
+   the target PCR digest stored in BitLocker's disk header without modifying anything.
+2. **Solve on the bench PC.** Copy the collected folder to the bench PC and run Analyze.
+   `sbx.exe` tests ordered combinations of official Microsoft-signed updates from a local
+   archive until it finds the sequence that reproduces the exact PCR 7 digest the TPM
+   expects, then builds a recovery kit bound to that specific PC.
+3. **Apply and verify on the locked PC.** Copy the kit to the USB drive, boot the locked
+   PC into WinRE, run `apply.cmd`, reboot back into WinRE, and run `verify.cmd`. Each
+   file's signature is checked against the PC's own `KEK` before writing, and every
+   firmware write is read back byte for byte. Once `verify.cmd` passes, unplug the USB
+   and start Windows.
+
+Don't clear the TPM, don't write to or repair the encrypted partition, and stop if the
+48-digit recovery key turns up.
 
 ## Screenshots
 
@@ -91,7 +114,7 @@ If firmware blocks direct variable writes from WinRE, load the numbered files li
 update, never replace or delete. Don't reset the BIOS between collection and apply; the
 kit matches the exact firmware state you collected.
 
-## How it works
+## Under the hood
 
 The solver takes three kinds of evidence. A `reference` snapshot supplies the exact
 pre-reset bytes. Without one, it reads the `fullDigest` 256-bit sealed PCR digest from
@@ -124,16 +147,46 @@ parser details.
 
 ## Testing status
 
-The VM and hardware validation plan in [docs/Validation.md](docs/Validation.md) hasn't
-been executed yet, and the `tbs.dll` calls for live TCG boot logs and `TPM2_PCR_Read`
-haven't run against a physical TPM.
+Real physical hardware validation in [docs/Validation.md](docs/Validation.md) hasn't been
+executed yet, and `tbs.dll` live TCG boot logs / `TPM2_PCR_Read` haven't run against a
+physical TPM.
 
 What passes today:
 
-- `go test ./...` passes 98 tests and 10 fuzz targets covering evidence types, archive
-  shapes, golden outputs (`solve.json`, `plan.json`, `order.txt`), an in-memory
-  apply/verify firmware store, Auth2 signature verification on real archived Microsoft
-  files, archive locking/WinSxS/known-files logic, and a fake-TBS boot-log suite.
+- VM validation (2026-12-22, VMware Workstation 17.6.2, 3 VMs, Windows 11 Pro 26H2 build
+  `26100.9457`, UEFI `VMW201.00V.24006586`, vTPM 2.0), saved in
+  [docs/validation/2026-12-22-vmware-workstation/](docs/validation/2026-12-22-vmware-workstation/notes.md)
+  (VM result only; does not count as real hardware):
+  - Baseline discovery: Loop 1 (`db` 1-step) passed H1-H3, H4a-H4d, H5, and H6; Loop 2
+    (`dbx` 2-step) showed that VMware's UEFI coalesces appended `EFI_CERT_SHA256_GUID`
+    `dbx` entries into existing `list 0` (`24,840 B`) instead of appending trailing
+    `EFI_SIGNATURE_LIST` headers (`24,896 B`).
+  - Post-fix multi-VM pass (`appendMode: "coalesce"` and full diagnostic logging) passed
+    H1-H7 across 3 distinct VMs:
+    - VM 1 (`VMware, Inc.` / `VMware20,1`, UUID `99A14D56-...`): 3-step `db` + 2x `dbx`
+      lockout solved from the sealed PCR digest alone (no snapshot), applied in WinRE
+      (`NTSTATUS 0x00000000`, exact read-back SHA-256), verified (`PCR 7 equals the
+      prediction`), and unlocked BitLocker across 2 consecutive reboots. H7 cut power
+      after 2 steps of the 3-step kit, resumed at stage 1 of 2, wrote only the last step,
+      and unlocked Windows. A screen-fragment `partial` kit refused wrong input
+      (`exit 2`, zero writes) and applied after typing `PARTIAL`.
+    - VM 2 (separate Windows 11 Pro and vTPM, host-reflected OEM SMBIOS `Micro-Star
+      International Co., Ltd.` / `MS-7D31`, placeholder serial `"Default string"`
+      stripped, UUID `47A64D56-...`): refused VM 1's kit (`exit 2`, zero writes), passed
+      full 3-step recovery, and passed pure `dbx`-only recovery (`db` untouched, 2x `dbx`
+      coalesced steps) from the sealed digest alone, unlocking Windows without the key.
+    - VM 3 (distinct UUID `06DB4D56-...`, no TPM): logged clean no-TPM WinRE `collect`
+      (`0x8028400F`) and refused VM 1's kit (`exit 2`, zero writes).
+  - Negative checks passed: H4a (swapped step refused by `kit-check`), H4b (cross-machine
+    SMBIOS refusal across all 3 VMs), H4c (2023-signed step refused against 2011-only
+    KEK), and H4d (forced bad-signature write in WinRE refused by firmware with
+    `NTSTATUS 0xC0000022`, settling defect 7).
+- `go test ./...` passes all 100 Go tests and 10 fuzz targets covering evidence types,
+  EDK2 trailing and in-place SHA-256 ESL coalescing layouts, diagnostic logging
+  (`collect.log`, `solve.log`, `apply.log`, `verify.log`), archive shapes, golden outputs
+  (`solve.json`, `plan.json`, `order.txt`), an in-memory apply/verify firmware store,
+  Auth2 signature verification on real archived Microsoft files, archive
+  locking/WinSxS/known-files logic, and a fake-TBS boot-log suite.
 - `tests\scripts\Test-Scripts.ps1` passes 34 checks running the real PowerShell scripts
   against `bin\sbx.exe` with `sbx testdata` fixtures, including paths with spaces,
   parentheses, non-ASCII letters, and trailing backslashes.

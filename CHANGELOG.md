@@ -65,6 +65,20 @@ boot-log/PCR read on the locked PC, and the W10 VM and hardware validation run.
   collect.json; Save-BootSnapshot.ps1 -CopyTo copies a snapshot to a USB drive or share
   with SHA-256 verification; More: Show recent runs (Show-RecentRuns.ps1) lists the last
   20 runs and points at the chosen report.
+- In-place SHA-256 ESL coalescing firmware support (`appendMode: "coalesce"` across
+  `efi.go`, `solve.go`, `kit.go`, and `kitcheck.go`): handles UEFI implementations (such
+  as VMware UEFI and coalescing OEM stacks) that merge newly appended SHA-256 `dbx`
+  entries onto the end of existing `list 0` in place rather than appending trailing
+  28-byte `EFI_SIGNATURE_LIST` headers, while preserving EDK2 trailing-list appends.
+- Full diagnostic logging across every stage: `collect.log` (written in evidence and
+  snapshot folders), `solve.log` (written alongside `solve.json`), enriched `apply.log`
+  (tool version, `exeSha256`, `appendMode`, stage resume lines, read-back SHA-256,
+  `NTSTATUS`), and `verify.log` (written in the kit folder), surfaced in `collect.cmd`,
+  `apply.cmd`, `verify.cmd`, and `report.html`.
+- Multi-VM / multi-OEM validation in VMware Workstation 17.6.2 (3 VMs: VMware default,
+  MSI/AMI OEM SMBIOS reflection with placeholder serial stripping, and no-TPM cross-machine
+  VM) passing H1-H7 including 3-step `db`+2x`dbx`, pure `dbx`-only, H7 interrupted apply
+  resume, and `PARTIAL` typed-word gate (VM validation only; physical hardware still open).
 - Tests and process: hidden `sbx testdata --out DIR` fixture generator,
   tests\scripts\Test-Scripts.ps1 (34 checks, real scripts + real exe), golden files for
   solve.json/plan.json/order.txt, version via -ldflags -X main.Version (default 0.2.0),

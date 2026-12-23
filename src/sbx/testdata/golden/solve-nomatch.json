@@ -7,7 +7,7 @@
     "kek": 0
   },
   "evidenceDir": "<dir>",
-  "exploredStates": 10,
+  "exploredStates": 20,
   "generatedAt": "<time>",
   "host": "MININT-FIXTURE",
   "matches": null,

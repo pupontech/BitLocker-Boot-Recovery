@@ -1,0 +1,48 @@
+{
+  "schema": 1,
+  "tool": "BitLocker Boot Recovery 0.2.0",
+  "scannedAt": "2026-12-23T05:53:04Z",
+  "disksScanned": 2,
+  "volumes": [
+    {
+      "disk": 0,
+      "partition": 3,
+      "offset": 290455552,
+      "size": 84671463424,
+      "driveLetters": [
+        "C:\\"
+      ],
+      "metadataVersion": 1,
+      "metadataOffset": 80338944,
+      "encryptionMethod": 32772,
+      "volumeId": "d451cd56-e17d-4288-99e8-6c97750c28e0",
+      "description": "DESKTOP-0PS059I Windows 12/22/2026",
+      "protectors": [
+        {
+          "type": 256,
+          "typeName": "TPM",
+          "description": "TPM Protection",
+          "hasTpm": true,
+          "policy": {
+            "authPolicy": "a6337fae56857de78d31e862ab3fa17f231ad8c8d4e6a9b5524ede4c18524fe1",
+            "pcrDigest": "d4c3d3fe9ead8ef1f6e59a632b593a8e1e97992dd09106175d99b00bbaa99973",
+            "pcrBitmap": "800800",
+            "pcrs": [
+              7,
+              11
+            ],
+            "policyShapeOk": true,
+            "privateBytes": 138,
+            "publicBytes": 78
+          }
+        },
+        {
+          "type": 2048,
+          "typeName": "Recovery password",
+          "description": "DiskPassword",
+          "hasTpm": false
+        }
+      ]
+    }
+  ]
+}

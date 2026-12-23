@@ -1,0 +1,15 @@
+﻿=== kit-check --kit KIT-2023 --trust-from EVIDENCE-2011 ===
+Exit code: 2
+kit-check FAILED: step 1 (01-fwupd-DBXUpdateSVN-20261020-kek2023.x64.bin): the signer "Microsoft Windows UEFI Key Exchange Key" (issued by "Microsoft Corporation KEK 2K CA 2023") does not lead to a trusted certificate in the PC's KEK
+
+
+=== solve --evidence EVIDENCE-2011 --archive archive ===
+Exit code: 3
+SOLVE_STATUS: incomplete
+SOLVE_MESSAGE: The search reached its state limit before finding or ruling out a match. Raise the search limit and run again. skipped dbx update fwupd-DBXUpdate-20260707.x64.bin (dbx/fwupd-DBXUpdate-20260707.x64.bin): signed by Microsoft Corporation KEK 2K CA 2023, which is not in this PC's KEK database; skipped dbx update fwupd-DBXUpdateSVN-20261020-kek2023.x64.bin (dbx/fwupd-DBXUpdateSVN-20261020-kek2023.x64.bin): signed by Microsoft Corporation KEK 2K CA 2023, which is not in this PC's KEK database; sealed digest with historical prefixes: state limit reached (state limit 50000 reached before any reachable state reproduced the sealed PCR digest)
+SOLVE_RESULT: E:\bbr-vm\case-h4c-2011\solve.json
+SOLVE_EXPLORED: 51455 states (per-pass limit 50000); archive dbx=13 db=3 kek=0
+TARGET: sealed  disk 0 partition 3 TPM protector (PCRs [7 11])
+WARNING: skipped dbx update fwupd-DBXUpdate-20260707.x64.bin (dbx/fwupd-DBXUpdate-20260707.x64.bin): signed by Microsoft Corporation KEK 2K CA 2023, which is not in this PC's KEK database
+WARNING: skipped dbx update fwupd-DBXUpdateSVN-20261020-kek2023.x64.bin (dbx/fwupd-DBXUpdateSVN-20261020-kek2023.x64.bin): signed by Microsoft Corporation KEK 2K CA 2023, which is not in this PC's KEK database
+WARNING: sealed digest with historical prefixes: state limit reached (state limit 50000 reached before any reachable state reproduced the sealed PCR digest)

@@ -1,0 +1,23 @@
+2026-12-23T08:04:20Z  === sbx apply (dry-run=true) kit=D:\kit-vm2 host= match=exact appendMode=coalesce tool=0.2.0 exeSha256=9eb0a2b98288f43e
+2026-12-23T08:04:20Z  kit-check: kit-check OK: 3 steps verified
+2026-12-23T08:04:20Z  machine check: SMBIOS UUID matches (UUID 47A64D56-65F8-73C9-9975-420162292E77 serial (none))
+2026-12-23T08:04:20Z  sealed digest check: a TPM protector with the kit's sealed PCR digest is present
+2026-12-23T08:04:20Z  PK: matches the evidence (45 bytes)
+2026-12-23T08:04:20Z  KEK: matches the evidence (3066 bytes)
+2026-12-23T08:04:20Z  db: would write 01-fwupd-DBUpdateOROM2023.bin -> 9654 bytes (1 new entries)
+2026-12-23T08:04:20Z  dbx: would write 02-fwupd-DBXUpdate-20230509.x64.bin -> 24696 bytes (151 new entries)
+2026-12-23T08:04:20Z  dbx: would write 03-fwupd-DBXUpdate-20250507.x64.bin -> 24840 bytes (3 new entries)
+2026-12-23T08:04:20Z  result: exit=0 DRY RUN OK
+2026-12-23T08:04:31Z  === sbx apply (dry-run=false) kit=D:\kit-vm2 host= match=exact appendMode=coalesce tool=0.2.0 exeSha256=9eb0a2b98288f43e
+2026-12-23T08:04:31Z  kit-check: kit-check OK: 3 steps verified
+2026-12-23T08:04:31Z  machine check: SMBIOS UUID matches (UUID 47A64D56-65F8-73C9-9975-420162292E77 serial (none))
+2026-12-23T08:04:31Z  sealed digest check: a TPM protector with the kit's sealed PCR digest is present
+2026-12-23T08:04:31Z  PK: matches the evidence (45 bytes)
+2026-12-23T08:04:31Z  KEK: matches the evidence (3066 bytes)
+2026-12-23T08:04:32Z  db: writing 01-fwupd-DBUpdateOROM2023.bin (4840 bytes, attrs=0x67)
+2026-12-23T08:04:32Z  db: 01-fwupd-DBUpdateOROM2023.bin accepted; now 9654 bytes sha256=cabdfe64c81194d64b7d08b329ca25f4d3824e7222f7c1dfb2e9d585a7a12392 (1 new entries, NTSTATUS 0x00000000)
+2026-12-23T08:04:32Z  dbx: writing 02-fwupd-DBXUpdate-20230509.x64.bin (21170 bytes, attrs=0x67)
+2026-12-23T08:04:32Z  dbx: 02-fwupd-DBXUpdate-20230509.x64.bin accepted; now 24696 bytes sha256=ee116415a9651ba9f870235c6c7c75344e12d348de9fcdaa572d2cdbdaed6330 (151 new entries, NTSTATUS 0x00000000)
+2026-12-23T08:04:32Z  dbx: writing 03-fwupd-DBXUpdate-20250507.x64.bin (24005 bytes, attrs=0x67)
+2026-12-23T08:04:32Z  dbx: 03-fwupd-DBXUpdate-20250507.x64.bin accepted; now 24840 bytes sha256=281d3e8443a1471beeca0be044e6e7430b6d3a7c69e05f78e6aaec76d95abb6d (3 new entries, NTSTATUS 0x00000000)
+2026-12-23T08:04:32Z  result: exit=0 SUCCESS

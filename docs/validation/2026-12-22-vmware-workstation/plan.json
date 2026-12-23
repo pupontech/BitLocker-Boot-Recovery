@@ -1,0 +1,75 @@
+{
+  "schema": 2,
+  "tool": "BitLocker Boot Recovery 0.2.0",
+  "createdAt": "2026-12-22T19:54:41Z",
+  "evidenceHost": "",
+  "evidenceDir": "E:\\bbr-vm\\evidence\\h1-extract\\h1-evidence",
+  "solveStatus": "exact",
+  "evidence": [
+    "fullDigest"
+  ],
+  "variables": [
+    {
+      "variable": "db",
+      "firmwareName": "db",
+      "startFile": "start-db.bin",
+      "startSha256": "27b5165c00834be369be3d3a09caf8f5059af9f90c7c7076e4fd64c39cc3d0e2",
+      "startSize": 8151,
+      "targetFile": "target-db.bin",
+      "targetSha256": "cabdfe64c81194d64b7d08b329ca25f4d3824e7222f7c1dfb2e9d585a7a12392",
+      "targetSize": 9654,
+      "targetEventSha256": "456642a6adad0d2f1c282fcb41e9d054ea7b5c4ab375b6c60a03695833f96cd8",
+      "steps": [
+        {
+          "index": 1,
+          "file": "01-fwupd-DBUpdateOROM2023.bin",
+          "source": "db/fwupd-DBUpdateOROM2023.bin",
+          "sourceSha256": "73c1c7a90e321ffd3aff105d903d991ee344b353b945c7b5f9093014afc88ad2",
+          "sizeAfter": 9654,
+          "sha256After": "cabdfe64c81194d64b7d08b329ca25f4d3824e7222f7c1dfb2e9d585a7a12392",
+          "addedEntries": 1
+        }
+      ]
+    },
+    {
+      "variable": "dbx",
+      "firmwareName": "dbx",
+      "startFile": "start-dbx.bin",
+      "startSha256": "fa0b1243801360b7e66309216890997a14d4a0e1d19889f368aad405c055134d",
+      "startSize": 17448,
+      "targetFile": "target-dbx.bin",
+      "targetSha256": "fa0b1243801360b7e66309216890997a14d4a0e1d19889f368aad405c055134d",
+      "targetSize": 17448,
+      "targetEventSha256": "a67dfadb8aecd09ba964f96d431416d9b679aaa32f8d9ba36c5ec498dc28a023",
+      "steps": null
+    }
+  ],
+  "expect": {
+    "KEK": {
+      "file": "expect-KEK.bin",
+      "sha256": "0e55836c2d37125762f338b2abc1ee7e84bc757a8324fdc34bb42ec9c1c75fa7",
+      "bytes": 3066
+    },
+    "PK": {
+      "file": "expect-PK.bin",
+      "sha256": "d0e3093fae03f0fdc8927357254047224eda90e855026ca0293f4065752a3eb7",
+      "bytes": 45
+    }
+  },
+  "authorities": [
+    "9289fee8"
+  ],
+  "computedPcr7": "83997d3d478d743e1658e42a8f9a06078675a38e5dfb0bcd4592a546b0509b09",
+  "target": "disk 0 partition 3 TPM protector (PCRs [7 11])",
+  "notes": [
+    "Reproduces the 256-bit PCR digest sealed in the TPM protector."
+  ],
+  "machine": {
+    "uuid": "99A14D56-3705-4D71-73E0-037D5F292CDD",
+    "serial": "VMware-56 4d a1 99 05 37 71 4d-73 e0 03 7d 5f 29 2c dd",
+    "manufacturer": "VMware, Inc.",
+    "product": "VMware20,1"
+  },
+  "matchKind": "exact",
+  "sealedDigest": "d4c3d3fe9ead8ef1f6e59a632b593a8e1e97992dd09106175d99b00bbaa99973"
+}

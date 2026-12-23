@@ -289,13 +289,104 @@ func RecordKey(kind [16]byte, record []byte) string {
 	return string(kind[:]) + string(record)
 }
 
+// AppendMode selects how firmware stores newly appended signature entries.
+type AppendMode string
+
+const (
+	// AppendModeTrailing is EDK2's default: each append adds a new
+	// EFI_SIGNATURE_LIST at the end of the variable.
+	AppendModeTrailing AppendMode = ""
+	// AppendModeCoalesce models firmware (such as VMware UEFI and some OEM
+	// stacks) that coalesces new SHA-256 entries in-order onto the end of the
+	// first existing SHA-256 EFI_SIGNATURE_LIST, updating SignatureListSize in
+	// place rather than adding a new 28-byte header at the tail.
+	AppendModeCoalesce AppendMode = "coalesce"
+)
+
+// findFirstSha256List locates the first plain 48-byte SHA-256 signature list in
+// raw and returns its offset and list size. ok is false when none exists.
+func findFirstSha256List(raw []byte) (off, size int, ok bool) {
+	pos := 0
+	for pos+28 <= len(raw) {
+		var kind [16]byte
+		copy(kind[:], raw[pos:pos+16])
+		lsize := int(binary.LittleEndian.Uint32(raw[pos+16 : pos+20]))
+		hsize := int(binary.LittleEndian.Uint32(raw[pos+20 : pos+24]))
+		ssize := int(binary.LittleEndian.Uint32(raw[pos+24 : pos+28]))
+		if lsize < 28+hsize || pos+lsize > len(raw) || ssize <= 0 {
+			return 0, 0, false
+		}
+		if kind == guidSha256 && hsize == 0 && ssize == 48 {
+			return pos, lsize, true
+		}
+		pos += lsize
+	}
+	return 0, 0, false
+}
+
+// applyNovelList appends novel records of list l onto cur according to mode.
+func applyNovelList(cur []byte, l List, novel [][]byte, mode AppendMode) []byte {
+	if mode == AppendModeCoalesce && l.Kind == guidSha256 && len(l.Header) == 0 && l.Width == 48 {
+		if off, lsize, ok := findFirstSha256List(cur); ok {
+			addBytes := len(novel) * 48
+			out := make([]byte, 0, len(cur)+addBytes)
+			out = append(out, cur[:off+lsize]...)
+			for _, r := range novel {
+				out = append(out, r...)
+			}
+			out = append(out, cur[off+lsize:]...)
+			binary.LittleEndian.PutUint32(out[off+16:off+20], uint32(lsize+addBytes))
+			return out
+		}
+	}
+	enc := encodeList(l, novel)
+	out := make([]byte, 0, len(cur)+len(enc))
+	out = append(out, cur...)
+	out = append(out, enc...)
+	return out
+}
+
+// coalesceCanReach reports whether cur could still grow into target under
+// AppendModeCoalesce. Both variables must have valid list framing, len(cur) <=
+// len(target), and when cur starts with a SHA-256 list its records must be a
+// prefix of target's first SHA-256 list while the bytes after that list match
+// a prefix of target's trailing bytes.
+func coalesceCanReach(cur, target []byte) bool {
+	if len(cur) > len(target) {
+		return false
+	}
+	if bytes.Equal(cur, target) {
+		return true
+	}
+	cOff, cSize, cOk := findFirstSha256List(cur)
+	tOff, tSize, tOk := findFirstSha256List(target)
+	if !cOk {
+		return bytes.HasPrefix(target, cur)
+	}
+	if !tOk || cOff != tOff || cSize > tSize {
+		return false
+	}
+	if !bytes.Equal(cur[:cOff], target[:tOff]) {
+		return false
+	}
+	if !bytes.Equal(cur[cOff+28:cOff+cSize], target[tOff+28:tOff+cSize]) {
+		return false
+	}
+	return bytes.HasPrefix(target[tOff+tSize:], cur[cOff+cSize:])
+}
+
 // SimulateAppend computes the variable bytes after firmware appends payload.
 // present is the set of record keys already in the variable; it is not modified.
 // When the update adds nothing, next is the input slice unchanged.
 func SimulateAppend(current []byte, payload *Database, present map[string]struct{}) (next []byte, keys []string, counts []int, err error) {
-	var parts [][]byte
+	return SimulateAppendWithMode(current, payload, present, AppendModeTrailing)
+}
+
+// SimulateAppendWithMode is SimulateAppend using the given firmware append mode.
+func SimulateAppendWithMode(current []byte, payload *Database, present map[string]struct{}, mode AppendMode) (next []byte, keys []string, counts []int, err error) {
 	var addedKeys map[string]struct{}
-	total := 0
+	out := current
+	changed := false
 	for _, l := range payload.Lists {
 		if l.Kind != guidSha256 && l.Kind != guidX509 {
 			return nil, nil, nil, fmt.Errorf("unsupported signature list type %s", guidText(l.Kind))
@@ -323,18 +414,12 @@ func SimulateAppend(current []byte, payload *Database, present map[string]struct
 		if len(novel) == 0 {
 			continue
 		}
-		enc := encodeList(l, novel)
-		parts = append(parts, enc)
+		out = applyNovelList(out, l, novel, mode)
 		counts = append(counts, len(novel))
-		total += len(enc)
+		changed = true
 	}
-	if len(parts) == 0 {
+	if !changed {
 		return current, nil, nil, nil
-	}
-	out := make([]byte, 0, len(current)+total)
-	out = append(out, current...)
-	for _, p := range parts {
-		out = append(out, p...)
 	}
 	keys = make([]string, 0, len(addedKeys))
 	for k := range addedKeys {
@@ -359,9 +444,44 @@ func PrepareKeys(db *Database) [][]string {
 
 // SimulateAppendUpdate is SimulateAppend using the keys precomputed on the update.
 func SimulateAppendUpdate(current []byte, u *Update, present map[string]struct{}) ([]byte, []string, []int, error) {
+	return SimulateAppendUpdateWithMode(current, u, present, AppendModeTrailing)
+}
+
+// SimulateAppendUpdateWithMode is SimulateAppendUpdate using the given firmware append mode.
+func SimulateAppendUpdateWithMode(current []byte, u *Update, present map[string]struct{}, mode AppendMode) ([]byte, []string, []int, error) {
 	lists := u.Env.Database.Lists
 	if len(u.keyLists) != len(lists) {
 		u.keyLists = PrepareKeys(u.Env.Database)
+	}
+	if mode == AppendModeCoalesce {
+		out := current
+		var added []string
+		var counts []int
+		changed := false
+		for li, l := range lists {
+			ks := u.keyLists[li]
+			var novel [][]byte
+			for ri, k := range ks {
+				if _, ok := present[k]; ok {
+					continue
+				}
+				if novel == nil {
+					novel = make([][]byte, 0, 8)
+				}
+				novel = append(novel, l.Records[ri])
+				added = append(added, k)
+			}
+			if len(novel) == 0 {
+				continue
+			}
+			out = applyNovelList(out, l, novel, mode)
+			counts = append(counts, len(novel))
+			changed = true
+		}
+		if !changed {
+			return current, nil, nil, nil
+		}
+		return out, added, counts, nil
 	}
 	var parts [][]byte
 	var added []string

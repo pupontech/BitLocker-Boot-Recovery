@@ -3,7 +3,9 @@ archive/dbx/
 archive/db/
 archive/kek/
 archive/manifest.json
+archive/.cache.json
 
-# Run output and temporary files
+# Run output, local release artifacts, and temporary files
 *.log
+dist/
 tests/_work/

@@ -1,0 +1,18 @@
+﻿BitLocker Drive Encryption: Configuration Tool version 10.0.26100
+Copyright (C) 2013 Microsoft Corporation. All rights reserved.
+
+Volume C: [Windows]
+All Key Protectors
+
+    TPM:
+      ID: {7830C88C-4FD9-4C0B-83C4-5B21B22E038F}
+      PCR Validation Profile:
+        7, 11
+        (Uses Secure Boot for integrity validation)
+
+    Numerical Password:
+      ID: {5E2726C5-0045-48A1-87AF-3E3FE6A08336}
+      Password:
+        REDACTED-RECOVERY-KEY
+
+

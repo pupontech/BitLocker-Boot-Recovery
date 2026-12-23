@@ -1,0 +1,20 @@
+﻿Machine-check negative test (H4b) in WinRE on second VM (clone-h4b.vmx)
+Command: X:\kit\sbx.exe apply --kit X:\kit --dry-run
+Expected exit code: 2 (refused before any write; verified in src/sbx/kit.go:651)
+
+Pre-check variables (clone-h4b):
+  PK    45 bytes sha256=d0e3093fae03f0fd 006f4a9c22348c1222f5172d75dd69be9e86f23f6113267548129881fb692089
+  KEK 3066 bytes sha256=0e55836c2d371257 43add62811712e9dea04d29b0f219695b57fb7769754f2be55938ce288094a93
+  db  8151 bytes sha256=27b5165c00834be3 4058fc5f9444d6e7c75106f39f01853d111b90cab4e9870ab40ca2ef4c0601e1
+  dbx 13608 bytes sha256=b84c461c8d922f2b 0adebe2787e047a326eaf9240a40a85d007f8c293c24109f366d44d5ff9f78c3
+
+Output:
+  2026-12-23T06:48:40Z  === sbx apply (dry-run=true) kit=X:\kit host= match=exact
+  2026-12-23T06:48:40Z  kit-check: kit-check OK: 1 steps verified
+  2026-12-23T06:48:40Z  refused: this kit was built for another PC (kit UUID 99A14D56-3705-4D71-73E0-037D5F292CDD serial VMware-56 4d a1 99 05 37 71 4d-73 e0 03 7d 5f 29 2c dd; this PC UUID 06DB4D56-938C-285A-BAF1-1D008CF54CAD serial VMware-56 4d db 06 8c 93 5a 28-ba f1 1d 00 8c f5 4c ad). Nothing was written. Re-collect evidence on this PC and analyze again.
+
+Post-check variables (clone-h4b):
+  PK    45 bytes sha256=d0e3093fae03f0fd (unchanged)
+  KEK 3066 bytes sha256=0e55836c2d371257 (unchanged)
+  db  8151 bytes sha256=27b5165c00834be3 (unchanged)
+  dbx 13608 bytes sha256=b84c461c8d922f2b (unchanged)

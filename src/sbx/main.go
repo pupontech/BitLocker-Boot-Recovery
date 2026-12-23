@@ -404,6 +404,7 @@ func cmdSolve(args []string) int {
 		fmt.Fprintln(os.Stderr, "ERROR:", err)
 		return 1
 	}
+	writeSolveLog(filepath.Join(*out, "solve.log"), opts, res)
 	fmt.Printf("SOLVE_STATUS: %s\n", res.Status)
 	fmt.Printf("SOLVE_MESSAGE: %s\n", res.Message)
 	fmt.Printf("SOLVE_RESULT: %s\n", resultPath)

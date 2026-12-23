@@ -1,0 +1,18 @@
+2026-12-23T07:21:51Z  === sbx verify kit=D:\kit-3step forceMachine=false tool=0.2.0 exeSha256=9eb0a2b98288f43e ===
+2026-12-23T07:21:51Z  machine check: kit=UUID 99A14D56-3705-4D71-73E0-037D5F292CDD serial VMware-56 4d a1 99 05 37 71 4d-73 e0 03 7d 5f 29 2c dd this=UUID 99A14D56-3705-4D71-73E0-037D5F292CDD serial VMware-56 4d a1 99 05 37 71 4d-73 e0 03 7d 5f 29 2c dd
+2026-12-23T07:21:51Z  planned var OK: db: equals the target state (9654 bytes sha256 cabdfe64c81194d64b7d08b329ca25f4d3824e7222f7c1dfb2e9d585a7a12392)
+2026-12-23T07:21:51Z  planned var OK: dbx: equals the target state (24840 bytes sha256 281d3e8443a1471beeca0be044e6e7430b6d3a7c69e05f78e6aaec76d95abb6d)
+2026-12-23T07:21:51Z  fixed var OK: PK (45 bytes sha256 d0e3093fae03f0fdc8927357254047224eda90e855026ca0293f4065752a3eb7)
+2026-12-23T07:21:51Z  fixed var OK: KEK (3066 bytes sha256 0e55836c2d37125762f338b2abc1ee7e84bc757a8324fdc34bb42ec9c1c75fa7)
+2026-12-23T07:21:51Z  SecureBoot=on
+2026-12-23T07:21:51Z  pcr7 check: NOTE: PCR 7 differs from the prediction (TPM 322226187cb3d6f2, predicted d3405036f89dc4a4): the boot path differs (USB media) or the firmware model differs. This alone is not a failure; the variables match the target.
+2026-12-23T07:21:51Z  result: exit=0 VERIFIED: the firmware variables equal the target state and Secure Boot is on. Unplug the USB and start Windows. After Windows starts, save the recovery key with: manage-bde -protectors -get C: NOTE: PCR 7 differs from the prediction (TPM 322226187cb3d6f2, predicted d3405036f89dc4a4): the boot path differs (USB media) or the firmware model differs. This alone is not a failure; the variables match the target.
+2026-12-23T07:26:50Z  === sbx verify kit=F:\kit-3step forceMachine=false tool=0.2.0 exeSha256=9eb0a2b98288f43e ===
+2026-12-23T07:26:50Z  machine check: kit=UUID 99A14D56-3705-4D71-73E0-037D5F292CDD serial VMware-56 4d a1 99 05 37 71 4d-73 e0 03 7d 5f 29 2c dd this=UUID 99A14D56-3705-4D71-73E0-037D5F292CDD serial VMware-56 4d a1 99 05 37 71 4d-73 e0 03 7d 5f 29 2c dd
+2026-12-23T07:26:50Z  planned var OK: db: equals the target state (9654 bytes sha256 cabdfe64c81194d64b7d08b329ca25f4d3824e7222f7c1dfb2e9d585a7a12392)
+2026-12-23T07:26:50Z  planned var OK: dbx: equals the target state (24840 bytes sha256 281d3e8443a1471beeca0be044e6e7430b6d3a7c69e05f78e6aaec76d95abb6d)
+2026-12-23T07:26:50Z  fixed var OK: PK (45 bytes sha256 d0e3093fae03f0fdc8927357254047224eda90e855026ca0293f4065752a3eb7)
+2026-12-23T07:26:50Z  fixed var OK: KEK (3066 bytes sha256 0e55836c2d37125762f338b2abc1ee7e84bc757a8324fdc34bb42ec9c1c75fa7)
+2026-12-23T07:26:50Z  SecureBoot=on
+2026-12-23T07:26:50Z  pcr7 check: PCR 7 equals the prediction (d3405036f89dc4a4).
+2026-12-23T07:26:50Z  result: exit=0 VERIFIED: the firmware variables equal the target state and Secure Boot is on. Unplug the USB and start Windows. After Windows starts, save the recovery key with: manage-bde -protectors -get C: PCR 7 equals the prediction (d3405036f89dc4a4).

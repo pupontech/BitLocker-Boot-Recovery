@@ -1,0 +1,3 @@
+2026-12-23T07:44:34Z  === sbx apply (dry-run=false) kit=C:\kit-3step-vm3 host= match=exact appendMode=coalesce tool=0.2.0 exeSha256=9eb0a2b98288f43e
+2026-12-23T07:44:34Z  kit-check: kit-check OK: 3 steps verified
+2026-12-23T07:44:34Z  refused: this kit was built for another PC (kit UUID 99A14D56-3705-4D71-73E0-037D5F292CDD serial VMware-56 4d a1 99 05 37 71 4d-73 e0 03 7d 5f 29 2c dd; this PC UUID 06DB4D56-938C-285A-BAF1-1D008CF54CAD serial VMware-56 4d db 06 8c 93 5a 28-ba f1 1d 00 8c f5 4c ad). Nothing was written. Re-collect evidence on this PC and analyze again.

@@ -1,0 +1,72 @@
+{
+  "schema": 1,
+  "tool": "BitLocker Boot Recovery 0.2.0",
+  "generatedAt": "2026-12-22T19:54:41Z",
+  "status": "exact",
+  "message": "Match (fullDigest): db: 1 update(s) in order -\u003e 9654 bytes; dbx already at the target",
+  "evidenceDir": "E:\\bbr-vm\\evidence\\h1-extract\\h1-evidence",
+  "architecture": "x64",
+  "secureBootEnabled": true,
+  "archiveDir": "archive",
+  "archiveUpdates": {
+    "db": 4,
+    "dbx": 16,
+    "kek": 0
+  },
+  "targets": [
+    {
+      "kind": "sealed",
+      "detail": "disk 0 partition 3 TPM protector (PCRs [7 11])",
+      "value": "d4c3d3fe9ead8ef1f6e59a632b593a8e1e97992dd09106175d99b00bbaa99973"
+    }
+  ],
+  "exploredStates": 1,
+  "stateLimit": 50000,
+  "matches": [
+    {
+      "variables": {
+        "db": {
+          "variable": "db",
+          "startSize": 8151,
+          "startSha256": "27b5165c00834be369be3d3a09caf8f5059af9f90c7c7076e4fd64c39cc3d0e2",
+          "steps": [
+            {
+              "file": "fwupd-DBUpdateOROM2023.bin",
+              "path": "db/fwupd-DBUpdateOROM2023.bin",
+              "payloadSha256": "b5053137a3008e26ba8448eca1482a020d8487e4e4f0a012dd0d582d6eb1a316",
+              "sizeAfter": 9654,
+              "sha256After": "cabdfe64c81194d64b7d08b329ca25f4d3824e7222f7c1dfb2e9d585a7a12392",
+              "addedLists": [
+                1
+              ],
+              "addedEntries": 1,
+              "anchor": "Microsoft Corporation KEK CA 2011"
+            }
+          ],
+          "endSize": 9654,
+          "endSha256": "cabdfe64c81194d64b7d08b329ca25f4d3824e7222f7c1dfb2e9d585a7a12392",
+          "endEventSha256": "456642a6adad0d2f1c282fcb41e9d054ea7b5c4ab375b6c60a03695833f96cd8"
+        },
+        "dbx": {
+          "variable": "dbx",
+          "startSize": 17448,
+          "startSha256": "fa0b1243801360b7e66309216890997a14d4a0e1d19889f368aad405c055134d",
+          "steps": [],
+          "endSize": 17448,
+          "endSha256": "fa0b1243801360b7e66309216890997a14d4a0e1d19889f368aad405c055134d",
+          "endEventSha256": "a67dfadb8aecd09ba964f96d431416d9b679aaa32f8d9ba36c5ec498dc28a023",
+          "alreadySatisfied": true
+        }
+      },
+      "evidence": [
+        "fullDigest"
+      ],
+      "authorities": [
+        "9289fee8"
+      ],
+      "computedPcr7": "83997d3d478d743e1658e42a8f9a06078675a38e5dfb0bcd4592a546b0509b09",
+      "target": "disk 0 partition 3 TPM protector (PCRs [7 11])",
+      "note": "Reproduces the 256-bit PCR digest sealed in the TPM protector."
+    }
+  ]
+}

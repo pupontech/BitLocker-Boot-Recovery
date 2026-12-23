@@ -215,15 +215,51 @@ func SummariseVariable(name string, data []byte) *VarSummary {
 	return s
 }
 
+// exeSHA256 returns the SHA-256 of the running sbx.exe binary, or "".
+func exeSHA256() string {
+	exe, err := os.Executable()
+	if err != nil {
+		return ""
+	}
+	raw, err := os.ReadFile(exe)
+	if err != nil {
+		return ""
+	}
+	return sha256Hex(raw)
+}
+
+// diagLogger writes timestamped diagnostic lines to a log file (best effort).
+type diagLogger struct {
+	lines []string
+}
+
+func (l *diagLogger) log(format string, args ...any) {
+	line := time.Now().UTC().Format("2006-01-02T15:04:05Z") + "  " + fmt.Sprintf(format, args...)
+	l.lines = append(l.lines, line)
+}
+
+func (l *diagLogger) flush(path string) {
+	if path == "" || len(l.lines) == 0 {
+		return
+	}
+	_ = writeFileAtomic(path, []byte(strings.Join(l.lines, "\r\n")+"\r\n"))
+}
+
 // CollectEvidence gathers variables, BitLocker metadata and machine identity
 // into outDir. kind is "collect" or "snapshot".
 func CollectEvidence(outDir, kind string, withBootLogs bool) (*CollectInfo, error) {
+	dlog := &diagLogger{}
+	dlog.log("=== sbx %s (%s %s, exeSha256=%s) ===", kind, toolName(), Version, exeSHA256())
+	dlog.log("outDir=%s withBootLogs=%v", outDir, withBootLogs)
 	if err := collectEnablePrivilege("SeSystemEnvironmentPrivilege"); err != nil {
+		dlog.log("ERROR: enable SeSystemEnvironmentPrivilege failed: %v", err)
 		return nil, fmt.Errorf("this must run as an administrator (or as SYSTEM from the WinRE command prompt): %v", err)
 	}
+	dlog.log("SeSystemEnvironmentPrivilege enabled")
 	if err := os.MkdirAll(filepath.Join(outDir, "export"), 0o755); err != nil {
 		return nil, err
 	}
+	defer dlog.flush(filepath.Join(outDir, "collect.log"))
 	info := &CollectInfo{
 		Schema:       collectSchema,
 		Tool:         toolName() + " " + Version,
@@ -238,38 +274,51 @@ func CollectEvidence(outDir, kind string, withBootLogs bool) (*CollectInfo, erro
 	if v, winre := readWindowsVersion(); v != nil {
 		info.Windows = v
 		info.WinRE = winre
+		dlog.log("os: %s %s build %s.%d winre=%v arch=%s host=%s", v.ProductName, v.DisplayVersion, v.Build, v.UBR, winre, info.Architecture, info.Host)
 	} else {
 		info.WinRE = winre
+		dlog.log("os: unknown winre=%v arch=%s host=%s", winre, info.Architecture, info.Host)
 	}
+	dlog.log("smbios: vendor=%q product=%q bios=%q (%s) serial=%q uuid=%q", info.System.Manufacturer, info.System.Product, info.System.BIOSVersion, info.System.BIOSReleaseDate, info.System.Serial, info.System.UUID)
 
 	// Secure Boot state (single-byte variables).
 	if data, _, present, err := collectReadVariable("SecureBoot", guidText(guidGlobal)); err == nil && present {
 		info.SecureBootPresent = true
 		info.SecureBootHex = hex.EncodeToString(data)
 		info.SecureBootEnabled = len(data) == 1 && data[0] == 1
+		dlog.log("SecureBoot: present=true hex=%s enabled=%v", info.SecureBootHex, info.SecureBootEnabled)
 	} else if err != nil {
 		info.Warnings = append(info.Warnings, "SecureBoot variable: "+err.Error())
+		dlog.log("SecureBoot: error=%v", err)
+	} else {
+		dlog.log("SecureBoot: present=false")
 	}
 	if data, _, present, err := collectReadVariable("SetupMode", guidText(guidGlobal)); err == nil && present {
 		info.SetupModePresent = true
 		if len(data) == 1 {
 			info.SetupModeValue = data[0]
 		}
+		dlog.log("SetupMode: present=true value=%d", info.SetupModeValue)
 	} else if err != nil {
 		info.Warnings = append(info.Warnings, "SetupMode variable: "+err.Error())
+		dlog.log("SetupMode: error=%v", err)
+	} else {
+		dlog.log("SetupMode: present=false")
 	}
 
 	readAny := false
 	for _, name := range secureBootVars {
 		guid, _ := VariableGUID(name)
-		data, _, present, err := collectReadVariable(name, guidText(guid))
+		data, attrs, present, err := collectReadVariable(name, guidText(guid))
 		if err != nil {
+			dlog.log("var %s: error=%v", name, err)
 			if name != "dbt" {
 				info.Warnings = append(info.Warnings, name+": "+err.Error())
 			}
 			continue
 		}
 		if !present {
+			dlog.log("var %s: present=false", name)
 			if name != "dbt" {
 				info.Variables[name] = &VarSummary{Present: false}
 			}
@@ -278,11 +327,13 @@ func CollectEvidence(outDir, kind string, withBootLogs bool) (*CollectInfo, erro
 		readAny = true
 		rel := "export/" + name
 		if werr := writeFileAtomic(filepath.Join(outDir, "export", name), data); werr != nil {
+			dlog.log("var %s: write export failed: %v", name, werr)
 			return nil, werr
 		}
 		sum := SummariseVariable(name, data)
 		sum.File = rel
 		info.Variables[name] = sum
+		dlog.log("var %s: bytes=%d attrs=0x%02X lists=%d entries=%d sha256=%s eventSha256=%s", name, sum.Bytes, attrs, len(sum.Lists), sum.TotalEntries, sum.SHA256, sum.EventSHA256)
 	}
 	if !readAny {
 		// Write collect.json anyway so the partial folder is self-describing.
@@ -291,6 +342,7 @@ func CollectEvidence(outDir, kind string, withBootLogs bool) (*CollectInfo, erro
 		if len(info.Warnings) > 0 {
 			msg += " (" + strings.Join(info.Warnings, "; ") + ")"
 		}
+		dlog.log("ERROR: %s", msg)
 		return info, errors.New(msg)
 	}
 
@@ -299,6 +351,7 @@ func CollectEvidence(outDir, kind string, withBootLogs bool) (*CollectInfo, erro
 	if bl != nil {
 		if werr := writeJSONAtomic(filepath.Join(outDir, "bitlocker.json"), bl); werr != nil {
 			info.Warnings = append(info.Warnings, "bitlocker.json: "+werr.Error())
+			dlog.log("bitlocker.json write error: %v", werr)
 		}
 		bs := &BitlockerSummary{Volumes: len(bl.Volumes), Note: bl.Note}
 		for _, v := range bl.Volumes {
@@ -307,25 +360,35 @@ func CollectEvidence(outDir, kind string, withBootLogs bool) (*CollectInfo, erro
 					bs.TPMProtectors++
 					if p.Policy != nil {
 						bs.WithPolicy++
+						dlog.log("bitlocker: disk=%d part=%d tpmProtector pcrs=%v policyShapeOk=%v pcrDigest=%s", v.Disk, v.Partition, p.Policy.PCRs, p.Policy.PolicyShapeOK, p.Policy.PCRDigest)
 					}
 				}
 			}
 		}
 		info.Bitlocker = bs
+		dlog.log("bitlocker summary: disksScanned=%d volumes=%d tpmProtectors=%d withPolicy=%d note=%q", bl.Disks, bs.Volumes, bs.TPMProtectors, bs.WithPolicy, bs.Note)
 	}
 
 	if withBootLogs {
 		summary := collectBootLogs(outDir, info)
 		info.BootLogs = summary
+		if summary != nil {
+			dlog.log("bootLogs: count=%d modelAll=%s dbxMatchesLatestLog=%v", summary.Count, summary.ModelALL, summary.DbxMatches)
+		}
 	}
 
 	// The current boot's measured log and PCRs through TBS. Optional: a PC or
 	// WinRE image without TBS gives a warning and nothing else changes.
 	info.BootLog = collectCurrentBootLog(outDir, info)
+	if info.BootLog != nil {
+		dlog.log("tbs bootLog: present=%v model=%s pcr7=%s pcr7Replay=%s pcr11=%s note=%q", info.BootLog.Present, info.BootLog.Model, info.BootLog.PCR7, info.BootLog.PCR7Replay, info.BootLog.PCR11, info.BootLog.Note)
+	}
 
 	if err := writeJSONAtomic(filepath.Join(outDir, "collect.json"), info); err != nil {
+		dlog.log("ERROR: write collect.json failed: %v", err)
 		return nil, err
 	}
+	dlog.log("collect complete (warnings=%d)", len(info.Warnings))
 	return info, nil
 }
 

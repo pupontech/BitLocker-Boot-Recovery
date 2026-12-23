@@ -1,0 +1,16 @@
+﻿Bad-signature firmware write test (H4d) in WinRE on bbr-vm
+Payload: archive\db\fwupd-DBUpdateOROM2023.bin with 1 byte flipped inside PKCS#7 signature (offset 0x200 ^= 0xFF)
+Tool: throwaway Go binary calling ntdll!NtSetSystemEnvironmentValueEx(db, EFI_IMAGE_SECURITY_DATABASE_GUID, data, 0x67) with SeSystemEnvironmentPrivilege (kept outside bin\ and deleted afterwards)
+
+Output:
+H4d write db <- F:\bad-sig-db.bin (4840 bytes, attrs=0x67): NTSTATUS=0xC0000022
+
+Pre-write vs post-write variable SHA-256 (verified via sbx collect before and after):
+  PK  unchanged: D0E3093FAE03F0FDC8927357254047224EDA90E855026CA0293F4065752A3EB7
+  KEK unchanged: 0E55836C2D37125762F338B2ABC1EE7E84BC757A8324FDC34BB42EC9C1C75FA7
+  db  unchanged: 27B5165C00834BE369BE3D3A09CAF8F5059AF9F90C7C7076E4FD64C39CC3D0E2
+  dbx unchanged: FA0B1243801360B7E66309216890997A14D4A0E1D19889F368AAD405C055134D
+
+Conclusion:
+  Firmware returned NTSTATUS 0xC0000022 (STATUS_ACCESS_DENIED) and left all variables unchanged.
+  This confirms Secure Boot enforcement in the VM and validates the 0.2.0 ntWriteStatusHint mapping for 0xC0000022 (defect 7).

@@ -86,7 +86,7 @@ func RunKitCheck(kitDir, trustFromDir string) (int, string) {
 			fail("%s is missing from the kit", kv.TargetFile)
 			continue
 		}
-		stages, serr := kitStages(kitDir, kv, target)
+		stages, serr := kitStagesWithMode(kitDir, kv, target, plan.AppendMode)
 		if serr != nil {
 			fail("%v", serr)
 			continue

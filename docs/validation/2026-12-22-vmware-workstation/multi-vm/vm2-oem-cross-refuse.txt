@@ -1,0 +1,5 @@
+2026-12-23T08:04:08Z  === sbx apply (dry-run=false) kit=D:\kit-vm1-on-vm2 host= match=exact appendMode=coalesce tool=0.2.0 exeSha256=9eb0a2b98288f43e
+2026-12-23T08:04:08Z  kit-check: kit-check OK: 3 steps verified
+2026-12-23T08:04:08Z  refused: this kit was built for another PC (kit UUID 99A14D56-3705-4D71-73E0-037D5F292CDD serial VMware-56 4d a1 99 05 37 71 4d-73 e0 03 7d 5f 29 2c dd; this PC UUID 47A64D56-65F8-73C9-9975-420162292E77 serial (none)). Nothing was written. Re-collect evidence on this PC and analyze again.
+this kit was built for another PC (kit UUID 99A14D56-3705-4D71-73E0-037D5F292CDD serial VMware-56 4d a1 99 05 37 71 4d-73 e0 03 7d 5f 29 2c dd; this PC UUID 47A64D56-65F8-73C9-9975-420162292E77 serial (none)). Nothing was written. Re-collect evidence on this PC and analyze again.
+CROSS_RC=2 

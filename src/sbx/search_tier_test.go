@@ -240,8 +240,9 @@ func TestSealedProgressLineFormat(t *testing.T) {
 		}
 		tiers[l[strings.Index(l, "(tier ")+6:][:1]] = true
 	}
-	// 1000 states per tier, a line every 200: five lines for each of two tiers.
-	if len(lines) != 10 || !tiers["1"] || !tiers["2"] {
-		t.Fatalf("progress lines: %q", lines)
+	// 1000 states per tier, a line every 200: five lines for each of two tiers,
+	// across both trailing and coalescing append modes (20 lines total).
+	if len(lines) != 20 || !tiers["1"] || !tiers["2"] {
+		t.Fatalf("progress lines (%d): %q", len(lines), lines)
 	}
 }

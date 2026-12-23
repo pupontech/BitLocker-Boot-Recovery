@@ -105,6 +105,7 @@ type KitPlan struct {
 	Machine      *KitMachine `json:"machine,omitempty"`
 	MatchKind    string      `json:"matchKind,omitempty"`    // exact or partial
 	SealedDigest string      `json:"sealedDigest,omitempty"` // TPM protector PCR digest the kit targets
+	AppendMode   AppendMode  `json:"appendMode,omitempty"`   // "" = EDK2 trailing ESL; "coalesce" = in-place SHA-256 ESL coalescing
 }
 
 // kitSealedDigest is the sealed PCR digest of the TPM protector the match
@@ -252,6 +253,7 @@ func BuildKit(solvePath, evidenceDir, archiveDir, outDir string, matchIndex int)
 		Target:       m.Target,
 		MatchKind:    res.Status,
 		SealedDigest: kitSealedDigest(&res, m),
+		AppendMode:   m.AppendMode,
 	}
 	if ev.Info.MachineID != nil {
 		mid := *ev.Info.MachineID
@@ -326,7 +328,7 @@ func BuildKit(solvePath, evidenceDir, archiveDir, outDir string, matchIndex int)
 			if v != "KEK" && !AnchorApplicable(u.Anchor, kekSubjects) {
 				return nil, fmt.Errorf("step %s (%s) is signed by %q, which is not in this PC's KEK database; firmware would reject it after earlier files had already been appended. Use a variant signed by a KEK this PC has, or add the KEK certificate first", rec.File, u.Base, u.Anchor)
 			}
-			next, keys, counts, serr := SimulateAppend(cur, u.Env.Database, present)
+			next, keys, counts, serr := SimulateAppendWithMode(cur, u.Env.Database, present, plan.AppendMode)
 			if serr != nil {
 				return nil, serr
 			}
@@ -405,8 +407,8 @@ func BuildKit(solvePath, evidenceDir, archiveDir, outDir string, matchIndex int)
 	if werr := writeFileAtomic(filepath.Join(outDir, "sbx.exe"), rawExe); werr != nil {
 		return nil, fmt.Errorf("could not copy sbx.exe into the kit: %w", werr)
 	}
-	applyBat := "@echo off\r\n\"%~dp0sbx.exe\" apply --kit \"%~dp0.\"\r\necho.\r\npause\r\n"
-	verifyBat := "@echo off\r\n\"%~dp0sbx.exe\" verify --kit \"%~dp0.\"\r\necho.\r\npause\r\n"
+	applyBat := "@echo off\r\n\"%~dp0sbx.exe\" apply --kit \"%~dp0.\"\r\nif errorlevel 1 echo.\r\nif errorlevel 1 echo Apply did not complete. Check apply.log in this folder for full diagnostic details.\r\necho.\r\npause\r\n"
+	verifyBat := "@echo off\r\n\"%~dp0sbx.exe\" verify --kit \"%~dp0.\"\r\nif errorlevel 1 echo.\r\nif errorlevel 1 echo Verification did not pass. Check verify.log in this folder for full diagnostic details.\r\necho.\r\npause\r\n"
 	if err := writeFileAtomic(filepath.Join(outDir, "apply.cmd"), []byte(applyBat)); err != nil {
 		return nil, err
 	}
@@ -435,6 +437,9 @@ func kitOrderText(plan *KitPlan) string {
 	b.WriteString("Evidence: " + plan.SolveStatus + " (" + strings.Join(plan.Evidence, ", ") + ")\r\n")
 	if plan.Machine != nil {
 		b.WriteString("Built for: " + strings.TrimSpace(plan.Machine.Manufacturer+" "+plan.Machine.Product) + ", " + describeMachine(plan.Machine) + "\r\n")
+	}
+	if plan.AppendMode != "" {
+		b.WriteString("Firmware append model: " + string(plan.AppendMode) + "\r\n")
 	}
 	if isPartialPlan(plan) {
 		b.WriteString("PARTIAL MATCH: this kit rests on a 32-bit screen fragment, not a full sealed digest.\r\n")
@@ -483,8 +488,13 @@ func LoadKitPlan(kitDir string) (*KitPlan, error) {
 	return &plan, nil
 }
 
-// kitStages re-simulates the kit's own files and returns every intermediate state.
+// kitStages re-simulates the kit's own files using EDK2 trailing append mode.
 func kitStages(kitDir string, kv KitVar, target []byte) ([][]byte, error) {
+	return kitStagesWithMode(kitDir, kv, target, AppendModeTrailing)
+}
+
+// kitStagesWithMode re-simulates the kit's own files and returns every intermediate state.
+func kitStagesWithMode(kitDir string, kv KitVar, target []byte, mode AppendMode) ([][]byte, error) {
 	start, err := os.ReadFile(filepath.Join(kitDir, kv.StartFile))
 	if err != nil {
 		return nil, err
@@ -510,7 +520,7 @@ func kitStages(kitDir string, kv KitVar, target []byte) ([][]byte, error) {
 		if perr != nil {
 			return nil, fmt.Errorf("kit file %s: %v", st.File, perr)
 		}
-		next, keys, _, serr := SimulateAppend(cur, env.Database, present)
+		next, keys, _, serr := SimulateAppendWithMode(cur, env.Database, present, mode)
 		if serr != nil {
 			return nil, fmt.Errorf("kit file %s: %v", st.File, serr)
 		}
@@ -595,7 +605,11 @@ func applyKitOptions(store VarStore, kitDir string, opts ApplyOptions) (int, str
 	if err != nil {
 		return 1, err.Error()
 	}
-	log.log("=== sbx apply (dry-run=%v) kit=%s host=%s match=%s", dryRun, kitDir, plan.EvidenceHost, plan.SolveStatus)
+	modeLabel := string(plan.AppendMode)
+	if modeLabel == "" {
+		modeLabel = "append"
+	}
+	log.log("=== sbx apply (dry-run=%v) kit=%s host=%s match=%s appendMode=%s tool=%s exeSha256=%s", dryRun, kitDir, plan.EvidenceHost, plan.SolveStatus, modeLabel, Version, shortHex(exeSHA256(), 16))
 
 	// 1. Kit integrity: every file must rebuild the states plan.json records.
 	type prepared struct {
@@ -611,7 +625,7 @@ func applyKitOptions(store VarStore, kitDir string, opts ApplyOptions) (int, str
 		if terr != nil {
 			return 1, fmt.Sprintf("%s is missing from the kit", kv.TargetFile)
 		}
-		stages, serr := kitStages(kitDir, kv, target)
+		stages, serr := kitStagesWithMode(kitDir, kv, target, plan.AppendMode)
 		if serr != nil {
 			return 1, "kit integrity check failed: " + serr.Error()
 		}
@@ -767,6 +781,9 @@ func applyKitOptions(store VarStore, kitDir string, opts ApplyOptions) (int, str
 			log.log("%s: already at the target state (%d bytes)", kv.FirmwareName, kv.TargetSize)
 			continue
 		}
+		if stage > 0 {
+			log.log("%s: resuming from stage %d of %d (%d bytes, skipping %d already-applied step(s))", kv.FirmwareName, stage, len(kv.Steps), len(p.stages[stage]), stage)
+		}
 		for i := stage; i < len(kv.Steps); i++ {
 			st := kv.Steps[i]
 			if dryRun {
@@ -775,15 +792,17 @@ func applyKitOptions(store VarStore, kitDir string, opts ApplyOptions) (int, str
 			}
 			raw, ferr := os.ReadFile(filepath.Join(kitDir, st.File))
 			if ferr != nil {
+				log.log("%s: cannot read %s: %v", kv.FirmwareName, st.File, ferr)
 				return 1, fmt.Sprintf("cannot read %s: %v", st.File, ferr)
 			}
-			log.log("%s: writing %s (%d bytes)", kv.FirmwareName, st.File, len(raw))
+			log.log("%s: writing %s (%d bytes, attrs=0x%02X)", kv.FirmwareName, st.File, len(raw), varAttrAuthAppend)
 			if werr := store.Write(kv.FirmwareName, guid, raw, varAttrAuthAppend); werr != nil {
 				log.log("%s: write failed: %v", kv.FirmwareName, werr)
 				return 3, fmt.Sprintf("firmware rejected %s (%v). Nothing after this step was written. The recovery key still works; do not clear the TPM.", st.File, werr)
 			}
 			after, _, _, aerr := store.Read(kv.FirmwareName, guid)
 			if aerr != nil {
+				log.log("%s: read-back failed after %s: %v", kv.FirmwareName, st.File, aerr)
 				return 3, fmt.Sprintf("wrote %s but could not read %s back to verify it: %v. STOP here and re-collect evidence from this PC.", st.File, kv.FirmwareName, aerr)
 			}
 			want := p.stages[i+1]
@@ -791,13 +810,15 @@ func applyKitOptions(store VarStore, kitDir string, opts ApplyOptions) (int, str
 				log.log("%s: after %s the firmware variable is %d bytes sha256 %s; expected %d bytes sha256 %s", kv.FirmwareName, st.File, len(after), sha256Hex(after), len(want), sha256Hex(want))
 				return 3, fmt.Sprintf("after writing %s the firmware state is not what the simulation predicts. STOP here and do not write further files; re-collect evidence from this PC and analyze again.", st.File)
 			}
-			log.log("%s: %s accepted; now %d bytes (%d new entries)", kv.FirmwareName, st.File, len(after), st.AddedEntries)
+			log.log("%s: %s accepted; now %d bytes sha256=%s (%d new entries, NTSTATUS 0x00000000)", kv.FirmwareName, st.File, len(after), sha256Hex(after), st.AddedEntries)
 		}
 	}
 
 	if dryRun {
+		log.log("result: exit=0 DRY RUN OK")
 		return 0, "DRY RUN: the plan and the current firmware state match; nothing was written."
 	}
+	log.log("result: exit=0 SUCCESS")
 	return 0, "SUCCESS: every planned update was accepted and the firmware variables now equal the target state byte for byte. Reboot into the USB once more and run verify.cmd, then start Windows."
 }
 
@@ -823,7 +844,19 @@ func verifyKit(store VarStore, kitDir string) (int, string) {
 	return verifyKitOpts(store, kitDir, VerifyOptions{})
 }
 
-func verifyKitOpts(store VarStore, kitDir string, opts VerifyOptions) (int, string) {
+func verifyKitOpts(store VarStore, kitDir string, opts VerifyOptions) (code int, result string) {
+	vlog := &diagLogger{}
+	vlog.log("=== sbx verify kit=%s forceMachine=%v tool=%s exeSha256=%s ===", kitDir, opts.ForceMachine, Version, shortHex(exeSHA256(), 16))
+	defer func() {
+		vlog.log("result: exit=%d %s", code, result)
+		// Append to verify.log (best effort so read-only media never breaks verify).
+		if kitDir != "" {
+			if f, err := os.OpenFile(filepath.Join(kitDir, "verify.log"), os.O_APPEND|os.O_CREATE|os.O_WRONLY, 0o644); err == nil {
+				_, _ = f.WriteString(strings.Join(vlog.lines, "\r\n") + "\r\n")
+				f.Close()
+			}
+		}
+	}()
 	plan, err := LoadKitPlan(kitDir)
 	if err != nil {
 		return 1, err.Error()
@@ -837,6 +870,7 @@ func verifyKitOpts(store VarStore, kitDir string, opts VerifyOptions) (int, stri
 			}
 			machineNote = fmt.Sprintf("note: machine check overridden (--force-machine): kit %s; this PC %s", describeMachine(plan.Machine), describeMachine(here))
 		}
+		vlog.log("machine check: kit=%s this=%s", describeMachine(plan.Machine), describeMachine(here))
 	}
 	ok := true
 	var lines []string
@@ -854,9 +888,13 @@ func verifyKitOpts(store VarStore, kitDir string, opts VerifyOptions) (int, stri
 		}
 		if !present || !bytes.Equal(cur, target) {
 			ok = false
-			lines = append(lines, fmt.Sprintf("%s: %d bytes sha256 %s; the target is %d bytes sha256 %s - run apply.cmd", kv.FirmwareName, len(cur), sha256Hex(cur), kv.TargetSize, kv.TargetSHA256))
+			line := fmt.Sprintf("%s: %d bytes sha256 %s; the target is %d bytes sha256 %s - run apply.cmd", kv.FirmwareName, len(cur), sha256Hex(cur), kv.TargetSize, kv.TargetSHA256)
+			vlog.log("planned var MISMATCH: %s", line)
+			lines = append(lines, line)
 		} else {
-			lines = append(lines, fmt.Sprintf("%s: equals the target state (%d bytes sha256 %s)", kv.FirmwareName, len(cur), sha256Hex(cur)))
+			line := fmt.Sprintf("%s: equals the target state (%d bytes sha256 %s)", kv.FirmwareName, len(cur), sha256Hex(cur))
+			vlog.log("planned var OK: %s", line)
+			lines = append(lines, line)
 		}
 	}
 	// Variables the plan does not change must still be the ones in the evidence:
@@ -876,6 +914,8 @@ func verifyKitOpts(store VarStore, kitDir string, opts VerifyOptions) (int, stri
 			foreign = append(foreign, fmt.Sprintf("%s does not match the evidence this kit was built from (it is missing from firmware; expected %d bytes sha256 %s)", name, exp.Bytes, exp.SHA256))
 		} else if sha256Hex(cur) != exp.SHA256 {
 			foreign = append(foreign, fmt.Sprintf("%s does not match the evidence this kit was built from (firmware has %d bytes sha256 %s; expected %d bytes sha256 %s)", name, len(cur), sha256Hex(cur), exp.Bytes, exp.SHA256))
+		} else {
+			vlog.log("fixed var OK: %s (%d bytes sha256 %s)", name, len(cur), sha256Hex(cur))
 		}
 	}
 	sbState := "unknown"
@@ -886,6 +926,7 @@ func verifyKitOpts(store VarStore, kitDir string, opts VerifyOptions) (int, stri
 			sbState = "off"
 		}
 	}
+	vlog.log("SecureBoot=%s", sbState)
 	msg := strings.Join(lines, "; ")
 	if machineNote != "" {
 		msg = machineNote + "; " + msg
@@ -897,6 +938,9 @@ func verifyKitOpts(store VarStore, kitDir string, opts VerifyOptions) (int, stri
 		return 2, "NOT YET: " + msg
 	}
 	pcr := pcr7VerifyNote(plan)
+	if pcr != "" {
+		vlog.log("pcr7 check:%s", pcr)
+	}
 	if sbState == "off" {
 		return 2, "TARGET MATCHED but Secure Boot is off: enable Secure Boot in firmware setup, save, then run verify.cmd again. " + msg + pcr
 	}

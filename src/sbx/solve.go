@@ -283,6 +283,7 @@ type Match struct {
 	ComputedPCR7 string                  `json:"computedPcr7,omitempty"`
 	Target       string                  `json:"target,omitempty"`
 	Note         string                  `json:"note,omitempty"`
+	AppendMode   AppendMode              `json:"appendMode,omitempty"`
 }
 
 // SolveResult is solve.json.
@@ -338,6 +339,10 @@ func eventHex(variable string, raw []byte) string {
 
 // makeSolution builds a VarSolution from a start state and a list of updates.
 func (a *Archive) makeSolution(variable string, start []byte, updates []*Update) *VarSolution {
+	return a.makeSolutionWithMode(variable, start, updates, AppendModeTrailing)
+}
+
+func (a *Archive) makeSolutionWithMode(variable string, start []byte, updates []*Update, mode AppendMode) *VarSolution {
 	sol := &VarSolution{
 		Variable:       variable,
 		StartSize:      len(start),
@@ -353,7 +358,7 @@ func (a *Archive) makeSolution(variable string, start []byte, updates []*Update)
 		present = PresentKeys(db)
 	}
 	for _, u := range updates {
-		next, keys, counts, err := SimulateAppendUpdate(cur, u, present)
+		next, keys, counts, err := SimulateAppendUpdateWithMode(cur, u, present, mode)
 		if err != nil || len(next) == len(cur) {
 			continue
 		}
@@ -399,6 +404,10 @@ func (a *Archive) makeSolution(variable string, start []byte, updates []*Update)
 
 // replaySteps applies the named updates from start again, verifying the result.
 func (a *Archive) replaySteps(variable string, start []byte, s *VarSolution) ([]byte, error) {
+	return a.replayStepsWithMode(variable, start, s, AppendModeTrailing)
+}
+
+func (a *Archive) replayStepsWithMode(variable string, start []byte, s *VarSolution, mode AppendMode) ([]byte, error) {
 	cur := start
 	present := map[string]struct{}{}
 	if db, err := ParseDatabase(cur); err == nil {
@@ -415,7 +424,7 @@ func (a *Archive) replaySteps(variable string, start []byte, s *VarSolution) ([]
 		if u == nil {
 			return nil, fmt.Errorf("update %s is not in the archive", rec.File)
 		}
-		next, keys, _, err := SimulateAppend(cur, u.Env.Database, present)
+		next, keys, _, err := SimulateAppendWithMode(cur, u.Env.Database, present, mode)
 		if err != nil {
 			return nil, err
 		}
@@ -590,6 +599,10 @@ type fragmentResult struct {
 // the requested candidate order for longer histories. After the first match a
 // bounded number of further states is checked for a second, distinct match.
 func (a *Archive) searchFragment(variable string, start []byte, expected string, maxStates int, stopAtTwo bool, extras []*Update, order string) (*fragmentResult, error) {
+	return a.searchFragmentWithMode(variable, start, expected, maxStates, stopAtTwo, extras, order, AppendModeTrailing)
+}
+
+func (a *Archive) searchFragmentWithMode(variable string, start []byte, expected string, maxStates int, stopAtTwo bool, extras []*Update, order string, mode AppendMode) (*fragmentResult, error) {
 	res := &fragmentResult{}
 	dbStart, err := ParseDatabase(start)
 	if err != nil {
@@ -604,7 +617,7 @@ func (a *Archive) searchFragment(variable string, start []byte, expected string,
 	startMatched := false
 	if fragmentMatches(expected, eventHex(variable, start)) {
 		// The collected variable already has the expected digest.
-		res.solutions = append(res.solutions, a.makeSolution(variable, start, nil))
+		res.solutions = append(res.solutions, a.makeSolutionWithMode(variable, start, nil, mode))
 		startMatched = true
 		res.explored = 1
 		res.exhausted = true
@@ -646,7 +659,7 @@ func (a *Archive) searchFragment(variable string, start []byte, expected string,
 		walk = func(raw []byte, remaining int) bool {
 			cands := make([]cand, 0, len(updates))
 			for _, u := range updates {
-				next, keys, counts, serr := SimulateAppendUpdate(raw, u, present)
+				next, keys, counts, serr := SimulateAppendUpdateWithMode(raw, u, present, mode)
 				if serr != nil || len(next) == len(raw) {
 					continue
 				}
@@ -696,7 +709,7 @@ func (a *Archive) searchFragment(variable string, start []byte, expected string,
 				}
 				path = append(path, c.u)
 				if fragmentMatches(expected, eventHex(variable, c.next)) {
-					res.solutions = append(res.solutions, a.makeSolution(variable, start, path))
+					res.solutions = append(res.solutions, a.makeSolutionWithMode(variable, start, path, mode))
 					postMatch = true
 					postLimit = total + postMatchBudget(maxStates-total)
 					if stopAtTwo && len(res.solutions) >= 2 {
@@ -746,12 +759,22 @@ func (a *Archive) searchFragment(variable string, start []byte, expected string,
 // ---------------------------------------------------------------------------------------
 
 func (a *Archive) searchReference(variable string, start, target []byte, maxStates int, extras []*Update) (*fragmentResult, error) {
+	return a.searchReferenceWithMode(variable, start, target, maxStates, extras, AppendModeTrailing)
+}
+
+func (a *Archive) searchReferenceWithMode(variable string, start, target []byte, maxStates int, extras []*Update, mode AppendMode) (*fragmentResult, error) {
 	res := &fragmentResult{}
-	if !bytes.HasPrefix(target, start) {
+	canReach := func(cur []byte) bool {
+		if mode == AppendModeCoalesce {
+			return coalesceCanReach(cur, target)
+		}
+		return bytes.HasPrefix(target, cur)
+	}
+	if !canReach(start) {
 		return res, nil // outside the append model
 	}
 	if bytes.Equal(target, start) {
-		res.solutions = append(res.solutions, a.makeSolution(variable, start, nil))
+		res.solutions = append(res.solutions, a.makeSolutionWithMode(variable, start, nil, mode))
 		res.explored = 1
 		res.exhausted = true
 		return res, nil
@@ -769,11 +792,11 @@ func (a *Archive) searchReference(variable string, start, target []byte, maxStat
 	var walk func(raw []byte) bool
 	walk = func(raw []byte) bool {
 		for _, u := range updates {
-			next, keys, _, serr := SimulateAppendUpdate(raw, u, present)
+			next, keys, _, serr := SimulateAppendUpdateWithMode(raw, u, present, mode)
 			if serr != nil || len(next) <= len(raw) || len(next) > len(target) {
 				continue
 			}
-			if !bytes.HasPrefix(target, next) {
+			if !canReach(next) {
 				continue
 			}
 			h := stateKey(next)
@@ -787,7 +810,7 @@ func (a *Archive) searchReference(variable string, start, target []byte, maxStat
 			}
 			path = append(path, u)
 			if bytes.Equal(next, target) {
-				res.solutions = append(res.solutions, a.makeSolution(variable, start, path))
+				res.solutions = append(res.solutions, a.makeSolutionWithMode(variable, start, path, mode))
 				path = path[:len(path)-1]
 				for _, k := range keys {
 					delete(present, k)
@@ -825,6 +848,10 @@ type stateNode struct {
 
 // enumerateStates BFS from start over one variable, bounded by limit.
 func (a *Archive) enumerateStates(variable string, start []byte, limit int) ([]stateNode, bool) {
+	return a.enumerateStatesWithMode(variable, start, limit, AppendModeTrailing)
+}
+
+func (a *Archive) enumerateStatesWithMode(variable string, start []byte, limit int, mode AppendMode) ([]stateNode, bool) {
 	dbStart, err := ParseDatabase(start)
 	if err != nil {
 		return []stateNode{{Raw: start}}, true
@@ -839,7 +866,7 @@ func (a *Archive) enumerateStates(variable string, start []byte, limit int) ([]s
 		queue = queue[1:]
 		present := PresentKeys(mustParse(cur.Raw))
 		for _, u := range updates {
-			next, _, _, serr := SimulateAppend(cur.Raw, u.Env.Database, present)
+			next, _, _, serr := SimulateAppendWithMode(cur.Raw, u.Env.Database, present, mode)
 			if serr != nil || len(next) == len(cur.Raw) {
 				continue
 			}
@@ -928,6 +955,7 @@ type sealedSearchOptions struct {
 	deadline time.Time // zero: no time limit
 	noTiers  bool      // run only the full tier (tests and comparisons)
 	tierOnly int       // benchmarks: run only this tier (0 = normal)
+	mode     AppendMode
 }
 
 // noTiersForTests turns tiering off in Solve (tests compare both paths).
@@ -1057,7 +1085,7 @@ func (a *Archive) searchSealedWith(ev *Evidence, target sealedTarget, o sealedSe
 	// Candidate states for KEK and db (small spaces in practice). A truncated
 	// enumeration makes the search inconclusive, never a silent no_match.
 	const maxKEKStates = 64 // one bit each in the masks below
-	kekStates, kekLimited := a.enumerateStates("kek", curKEK, maxKEKStates)
+	kekStates, kekLimited := a.enumerateStatesWithMode("kek", curKEK, maxKEKStates, o.mode)
 	kekSubjects := make([]map[string]bool, len(kekStates))
 	dbStates := make([][]stateNode, len(kekStates)) // per KEK state
 	dbLimited := false
@@ -1072,7 +1100,7 @@ func (a *Archive) searchSealedWith(ev *Evidence, target sealedTarget, o sealedSe
 		states, ok := dbCache[key]
 		if !ok {
 			var limited bool
-			states, limited = usable.enumerateStates("db", curDB, 256)
+			states, limited = usable.enumerateStatesWithMode("db", curDB, 256, o.mode)
 			dbLimited = dbLimited || limited
 			dbCache[key] = states
 		}
@@ -1161,17 +1189,18 @@ func (a *Archive) searchSealedWith(ev *Evidence, target sealedTarget, o sealedSe
 			Evidence:     []string{"fullDigest"},
 			ComputedPCR7: hex.EncodeToString(pcr7[:]),
 			Target:       target.Source,
+			AppendMode:   o.mode,
 		}
 		if len(dbxPath) > 0 || len(dbxRaw) != len(curDBX) {
-			m.Variables["dbx"] = a.makeSolution("dbx", curDBX, dbxPath)
+			m.Variables["dbx"] = a.makeSolutionWithMode("dbx", curDBX, dbxPath, o.mode)
 		} else {
-			m.Variables["dbx"] = a.makeSolution("dbx", curDBX, nil)
+			m.Variables["dbx"] = a.makeSolutionWithMode("dbx", curDBX, nil, o.mode)
 		}
 		if len(c.dbSteps) > 0 {
-			m.Variables["db"] = a.makeSolution("db", curDB, c.dbSteps)
+			m.Variables["db"] = a.makeSolutionWithMode("db", curDB, c.dbSteps, o.mode)
 		}
 		if len(c.kekSteps) > 0 {
-			m.Variables["KEK"] = a.makeSolution("KEK", curKEK, c.kekSteps)
+			m.Variables["KEK"] = a.makeSolutionWithMode("KEK", curKEK, c.kekSteps, o.mode)
 		}
 		if node > 0 {
 			m.Authorities = authorityLabels(tree, node)
@@ -1290,7 +1319,7 @@ func (a *Archive) searchSealedWith(ev *Evidence, target sealedTarget, o sealedSe
 				if keks&p.keks == 0 {
 					continue // no KEK state accepts this update after the earlier ones
 				}
-				next, keys, counts, serr := SimulateAppendUpdate(raw, u, present)
+				next, keys, counts, serr := SimulateAppendUpdateWithMode(raw, u, present, o.mode)
 				if serr != nil || len(next) == len(raw) {
 					continue
 				}
@@ -1615,6 +1644,11 @@ func Solve(opts SolveOptions) (*SolveResult, error) {
 		res.Warnings = append(res.Warnings, UnmatchedHypotheses(arch, "dbx", opts.Hypotheses, hyps)...)
 	}
 
+	// Some UEFI implementations (such as VMware UEFI and some OEM stacks)
+	// coalesce newly appended SHA-256 dbx entries into the first existing
+	// SHA-256 signature list in place rather than appending a new list header.
+	_, _, canCoalesceDBX := findFirstSha256List(ev.Vars["dbx"])
+
 	sealedStatus := func(m *Match) string {
 		if m.usesHypothesis() {
 			return "hypothesis"
@@ -1639,7 +1673,7 @@ func Solve(opts SolveOptions) (*SolveResult, error) {
 					}
 				}
 			} else {
-				end, rerr := arch.replaySteps("dbx", ev.Vars["dbx"], d)
+				end, rerr := arch.replayStepsWithMode("dbx", ev.Vars["dbx"], d, m.AppendMode)
 				if rerr == nil {
 					for _, ft := range ts.fragment {
 						if ft.Variable == "dbx" {
@@ -1658,6 +1692,8 @@ func Solve(opts SolveOptions) (*SolveResult, error) {
 		}
 		if m.usesHypothesis() {
 			m.Note = "Reproduces the sealed PCR digest, but only with an inferred historical prefix (see hypotheses). It is not a signed update; obtain the original signed file and analyze again before writing anything."
+		} else if m.AppendMode == AppendModeCoalesce {
+			m.Note = "Reproduces the 256-bit PCR digest sealed in the TPM protector (firmware coalesces appended SHA-256 dbx entries into the existing signature list)."
 		} else {
 			m.Note = "Reproduces the 256-bit PCR digest sealed in the TPM protector."
 		}
@@ -1666,30 +1702,42 @@ func Solve(opts SolveOptions) (*SolveResult, error) {
 
 	// 1. Reference solution, when a snapshot was supplied.
 	if len(ts.reference) > 0 {
-		m := &Match{Variables: map[string]*VarSolution{}, Evidence: []string{"reference"}, Target: "prevention snapshot"}
-		failed := false
-		totalExplored := 0
-		for _, rt := range ts.reference {
-			// KEK comes first in ts.reference, so m already holds its steps.
-			usable, leftOut := arch.restrictedTo(arch.plannedKEKSubjects(ev.Vars["KEK"], m))
-			extras := []*Update(nil)
-			if rt.Variable == "dbx" {
-				extras = hyps
+		modes := []AppendMode{AppendModeTrailing}
+		if canCoalesceDBX {
+			modes = append(modes, AppendModeCoalesce)
+		}
+		var refFailWarnings []string
+		for _, mode := range modes {
+			m := &Match{Variables: map[string]*VarSolution{}, Evidence: []string{"reference"}, Target: "prevention snapshot", AppendMode: mode}
+			failed := false
+			totalExplored := 0
+			modeWarnings := []string{}
+			for _, rt := range ts.reference {
+				// KEK comes first in ts.reference, so m already holds its steps.
+				usable, leftOut := arch.restrictedTo(arch.plannedKEKSubjects(ev.Vars["KEK"], m))
+				extras := []*Update(nil)
+				if rt.Variable == "dbx" {
+					extras = hyps
+				}
+				fr, serr := usable.searchReferenceWithMode(rt.Variable, ev.Vars[rt.Variable], rt.Bytes, opts.MaxStates, extras, mode)
+				if serr != nil {
+					return nil, serr
+				}
+				totalExplored += fr.explored
+				if len(fr.solutions) == 0 {
+					failed = true
+					modeWarnings = append(modeWarnings, fmt.Sprintf("the snapshot's %s (%d bytes) cannot be reached from the collected %s (%d bytes) by appending archived updates", rt.Variable, len(rt.Bytes), rt.Variable, len(ev.Vars[rt.Variable]))+leftOutNote(rt.Variable, leftOut))
+					continue
+				}
+				m.Variables[rt.Variable] = fr.solutions[0]
 			}
-			fr, serr := usable.searchReference(rt.Variable, ev.Vars[rt.Variable], rt.Bytes, opts.MaxStates, extras)
-			if serr != nil {
-				return nil, serr
-			}
-			totalExplored += fr.explored
-			if len(fr.solutions) == 0 {
-				failed = true
-				res.Warnings = append(res.Warnings, fmt.Sprintf("the snapshot's %s (%d bytes) cannot be reached from the collected %s (%d bytes) by appending archived updates", rt.Variable, len(rt.Bytes), rt.Variable, len(ev.Vars[rt.Variable]))+leftOutNote(rt.Variable, leftOut))
+			res.Explored += totalExplored
+			if failed {
+				if mode == AppendModeTrailing {
+					refFailWarnings = modeWarnings
+				}
 				continue
 			}
-			m.Variables[rt.Variable] = fr.solutions[0]
-		}
-		res.Explored = totalExplored
-		if !failed {
 			finals := map[string][]byte{}
 			if len(ev.Vars["PK"]) > 0 {
 				finals["PK"] = ev.Vars["PK"]
@@ -1704,7 +1752,7 @@ func Solve(opts SolveOptions) (*SolveResult, error) {
 						}
 						continue
 					}
-					end, rerr := arch.replaySteps(vname, ev.Vars[vname], sol)
+					end, rerr := arch.replayStepsWithMode(vname, ev.Vars[vname], sol, mode)
 					if rerr != nil {
 						return nil, rerr
 					}
@@ -1749,7 +1797,11 @@ func Solve(opts SolveOptions) (*SolveResult, error) {
 				return res, nil
 			}
 			if ok {
-				m.Note = "Rebuilt from the prevention snapshot's exact bytes." + sealedNote
+				if mode == AppendModeCoalesce {
+					m.Note = "Rebuilt from the prevention snapshot's exact bytes (coalesced SHA-256 dbx layout)." + sealedNote
+				} else {
+					m.Note = "Rebuilt from the prevention snapshot's exact bytes." + sealedNote
+				}
 				res.Status = "exact"
 				res.Matches = append(res.Matches, m)
 				res.Message = describeMatch(m)
@@ -1760,6 +1812,11 @@ func Solve(opts SolveOptions) (*SolveResult, error) {
 			// state known to disagree; fall through to the sealed digest and
 			// fragment searches, which do not use the snapshot.
 			res.Warnings = append(res.Warnings, "the prevention snapshot was set aside because its rebuilt state disagrees with the other evidence")
+			refFailWarnings = nil
+			break
+		}
+		if len(refFailWarnings) > 0 {
+			res.Warnings = append(res.Warnings, refFailWarnings...)
 		}
 		// Fall through to other evidence when the snapshot could not be used.
 	}
@@ -1816,7 +1873,7 @@ func Solve(opts SolveOptions) (*SolveResult, error) {
 		}
 		opts.Progress(line + ")...")
 	}
-	sealedOpts := func(extras []*Update, prior *sealedOutcome) sealedSearchOptions {
+	sealedOpts := func(extras []*Update, prior *sealedOutcome, mode AppendMode) sealedSearchOptions {
 		return sealedSearchOptions{
 			maxStates: opts.MaxStates,
 			maxAuth:   opts.MaxAuthorities,
@@ -1826,6 +1883,7 @@ func Solve(opts SolveOptions) (*SolveResult, error) {
 			fragment:  sealedFragment,
 			deadline:  sealedDeadline,
 			noTiers:   opts.NoTiers || noTiersForTests,
+			mode:      mode,
 		}
 	}
 	sealedLimitHit := false
@@ -1842,34 +1900,65 @@ func Solve(opts SolveOptions) (*SolveResult, error) {
 			res.Warnings = append(res.Warnings, "the SecureBoot variable could not be read in the evidence; the sealed-digest model assumes the value 0x01 (on)")
 		}
 		for si, st := range ts.sealed {
-			so := arch.searchSealedWith(ev, st, sealedOpts(nil, nil))
+			so := arch.searchSealedWith(ev, st, sealedOpts(nil, nil, AppendModeTrailing))
 			res.Explored = so.explored
 			sealedTimeHit = sealedTimeHit || so.timeHit
 			sealedPrefiltered = sealedPrefiltered || so.prefiltered > 0
 			var m *Match
+			var soCoalesce *sealedOutcome
 			if so.match != nil {
 				m = acceptSealed(so.match)
 				if m == nil {
 					res.Warnings = append(res.Warnings, "a dbx state matching the sealed digest was found, but it disagrees with the screen fragment; check the fragment was entered correctly")
 				}
-			} else if len(hyps) > 0 {
-				so2 := arch.searchSealedWith(ev, st, sealedOpts(hyps, so))
+			}
+			// Before trying unsigned historical prefixes, try signed updates
+			// under coalescing SHA-256 ESL layout (VMware UEFI and some OEMs).
+			if m == nil && canCoalesceDBX && !so.timeHit {
+				soCoalesce = arch.searchSealedWith(ev, st, sealedOpts(nil, nil, AppendModeCoalesce))
+				res.Explored += soCoalesce.explored
+				sealedTimeHit = sealedTimeHit || soCoalesce.timeHit
+				sealedPrefiltered = sealedPrefiltered || soCoalesce.prefiltered > 0
+				if soCoalesce.match != nil {
+					m = acceptSealed(soCoalesce.match)
+					if m == nil {
+						res.Warnings = append(res.Warnings, "a coalesced dbx state matching the sealed digest was found, but it disagrees with the screen fragment; check the fragment was entered correctly")
+					}
+				} else if soCoalesce.limitHit {
+					sealedLimitHit = true
+				}
+			}
+			if m == nil && len(hyps) > 0 && !sealedTimeHit {
+				so2 := arch.searchSealedWith(ev, st, sealedOpts(hyps, so, AppendModeTrailing))
 				res.Explored += so2.explored
 				sealedTimeHit = sealedTimeHit || so2.timeHit
 				sealedPrefiltered = sealedPrefiltered || so2.prefiltered > 0
 				if so2.match != nil {
 					m = acceptSealed(so2.match)
-				} else if so2.limitHit {
-					sealedLimitHit = true
-					kind := "state"
-					if so2.timeHit {
-						kind = "time"
+				} else if canCoalesceDBX && !so2.timeHit {
+					so2c := arch.searchSealedWith(ev, st, sealedOpts(hyps, soCoalesce, AppendModeCoalesce))
+					res.Explored += so2c.explored
+					sealedTimeHit = sealedTimeHit || so2c.timeHit
+					sealedPrefiltered = sealedPrefiltered || so2c.prefiltered > 0
+					if so2c.match != nil {
+						m = acceptSealed(so2c.match)
+					} else if so2c.limitHit {
+						sealedLimitHit = true
 					}
-					res.Warnings = append(res.Warnings, "sealed digest with historical prefixes: "+kind+" limit reached ("+so2.reason+")")
-				} else {
-					res.Warnings = append(res.Warnings, "sealed digest with historical prefixes: "+so2.reason)
 				}
-			} else if so.limitHit {
+				if m == nil {
+					if so2.limitHit {
+						sealedLimitHit = true
+						kind := "state"
+						if so2.timeHit {
+							kind = "time"
+						}
+						res.Warnings = append(res.Warnings, "sealed digest with historical prefixes: "+kind+" limit reached ("+so2.reason+")")
+					} else {
+						res.Warnings = append(res.Warnings, "sealed digest with historical prefixes: "+so2.reason)
+					}
+				}
+			} else if m == nil && so.limitHit {
 				sealedLimitHit = true
 			}
 			if m != nil {
@@ -1923,12 +2012,25 @@ func Solve(opts SolveOptions) (*SolveResult, error) {
 			}
 			// KEK comes first in ts.fragment, so combined already holds its steps.
 			usable, leftOut := arch.restrictedTo(arch.plannedKEKSubjects(ev.Vars["KEK"], combined))
-			fr, serr := usable.searchFragment(ft.Variable, ev.Vars[ft.Variable], ft.Expected, limit, true, nil, "chrono")
+			fr, serr := usable.searchFragmentWithMode(ft.Variable, ev.Vars[ft.Variable], ft.Expected, limit, true, nil, "chrono", AppendModeTrailing)
 			if serr != nil {
 				return nil, serr
 			}
+			if len(fr.solutions) == 0 && ft.Variable == "dbx" && canCoalesceDBX {
+				frc, serrc := usable.searchFragmentWithMode(ft.Variable, ev.Vars[ft.Variable], ft.Expected, limit, true, nil, "chrono", AppendModeCoalesce)
+				if serrc != nil {
+					return nil, serrc
+				}
+				fr.explored += frc.explored
+				if len(frc.solutions) > 0 {
+					fr.solutions = frc.solutions
+					fr.limitHit = frc.limitHit
+					fr.exhausted = frc.exhausted
+					combined.AppendMode = AppendModeCoalesce
+				}
+			}
 			if len(fr.solutions) == 0 && ft.Variable == "dbx" && len(hyps) > 0 {
-				fr2, serr2 := usable.searchFragment(ft.Variable, ev.Vars[ft.Variable], ft.Expected, limit, true, hyps, "small")
+				fr2, serr2 := usable.searchFragmentWithMode(ft.Variable, ev.Vars[ft.Variable], ft.Expected, limit, true, hyps, "small", AppendModeTrailing)
 				if serr2 != nil {
 					return nil, serr2
 				}
@@ -1937,6 +2039,19 @@ func Solve(opts SolveOptions) (*SolveResult, error) {
 					fr.solutions = fr2.solutions
 					fr.limitHit = fr2.limitHit
 					fr.exhausted = fr2.exhausted
+				}
+				if len(fr.solutions) == 0 && canCoalesceDBX {
+					fr2c, serr2c := usable.searchFragmentWithMode(ft.Variable, ev.Vars[ft.Variable], ft.Expected, limit, true, hyps, "small", AppendModeCoalesce)
+					if serr2c != nil {
+						return nil, serr2c
+					}
+					fr.explored += fr2c.explored
+					if len(fr2c.solutions) > 0 {
+						fr.solutions = fr2c.solutions
+						fr.limitHit = fr2c.limitHit
+						fr.exhausted = fr2c.exhausted
+						combined.AppendMode = AppendModeCoalesce
+					}
 				}
 			}
 			totalExplored += fr.explored
@@ -1976,7 +2091,7 @@ func Solve(opts SolveOptions) (*SolveResult, error) {
 			if second[ft.Variable] == nil {
 				continue
 			}
-			alt := &Match{Variables: map[string]*VarSolution{}, Evidence: []string{"fragment"}}
+			alt := &Match{Variables: map[string]*VarSolution{}, Evidence: []string{"fragment"}, AppendMode: combined.AppendMode}
 			for k, v := range combined.Variables {
 				sol := *v // bindVariants may name other files than combined does
 				sol.Steps = append([]StepRecord{}, v.Steps...)
@@ -2263,7 +2378,7 @@ func buildFinalsForMatch(a *Archive, vars map[string][]byte, m *Match) (map[stri
 			if sol.UsesHypothesis {
 				return nil, false
 			}
-			end, err := a.replaySteps(vname, vars[vname], sol)
+			end, err := a.replayStepsWithMode(vname, vars[vname], sol, m.AppendMode)
 			if err != nil {
 				return nil, false
 			}
@@ -2276,4 +2391,48 @@ func buildFinalsForMatch(a *Archive, vars map[string][]byte, m *Match) (map[stri
 		return nil, false
 	}
 	return finals, true
+}
+
+// writeSolveLog writes a structured plain-text diagnostic log next to solve.json
+// so a technician or developer can inspect inputs, append mode, targets, match
+// steps, and warnings without parsing JSON.
+func writeSolveLog(path string, opts SolveOptions, res *SolveResult) {
+	if path == "" || res == nil {
+		return
+	}
+	log := &diagLogger{}
+	log.log("=== sbx solve (%s %s, exeSha256=%s) ===", toolName(), Version, exeSHA256())
+	log.log("evidence=%s archive=%s reference=%s", opts.EvidenceDir, opts.ArchiveDir, opts.ReferenceDir)
+	log.log("host=%s arch=%s secureBoot=%v maxStates=%d maxAuth=%d maxSeconds=%d noTiers=%v",
+		res.Host, res.Architecture, res.SecureBoot, res.StateLimit, opts.MaxAuthorities, opts.MaxSeconds, opts.NoTiers)
+	log.log("archiveUpdates: dbx=%d db=%d kek=%d", res.ArchiveCounts["dbx"], res.ArchiveCounts["db"], res.ArchiveCounts["kek"])
+	for _, tg := range res.Targets {
+		log.log("target: kind=%s var=%s detail=%s value=%s", tg.Kind, tg.Variable, tg.Detail, tg.Value)
+	}
+	log.log("result: status=%s explored=%d matches=%d", res.Status, res.Explored, len(res.Matches))
+	log.log("message: %s", res.Message)
+	for i, m := range res.Matches {
+		mode := string(m.AppendMode)
+		if mode == "" {
+			mode = "trailing"
+		}
+		log.log("match[%d]: evidence=%s appendMode=%s pcr7=%s authorities=[%s] target=%s",
+			i+1, strings.Join(m.Evidence, "+"), mode, m.ComputedPCR7, strings.Join(m.Authorities, ","), m.Target)
+		for _, v := range []string{"KEK", "db", "dbx"} {
+			sol, ok := m.Variables[v]
+			if !ok {
+				continue
+			}
+			log.log("  %s: %d -> %d bytes startSha256=%s endSha256=%s steps=%d",
+				v, sol.StartSize, sol.EndSize, shortHex(sol.StartSHA256, 16), shortHex(sol.EndSHA256, 16), len(sol.Steps))
+			for j, st := range sol.Steps {
+				log.log("    step %d: %s -> %d bytes (+%d entries) sha256=%s anchor=%q hyp=%v",
+					j+1, st.Path, st.SizeAfter, st.AddedEntries, shortHex(st.SHA256After, 16), st.Anchor, st.Hypothesis)
+			}
+		}
+	}
+	for _, w := range res.Warnings {
+		log.log("warning: %s", w)
+	}
+	log.flush(path)
 }

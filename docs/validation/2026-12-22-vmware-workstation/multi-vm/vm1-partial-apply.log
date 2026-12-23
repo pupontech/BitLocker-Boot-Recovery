@@ -1,0 +1,17 @@
+2026-12-23T07:38:04Z  === sbx apply (dry-run=false) kit=D:\kit-partial host= match=partial appendMode=append tool=0.2.0 exeSha256=9eb0a2b98288f43e
+2026-12-23T07:38:04Z  kit-check: kit-check OK: 1 steps verified
+2026-12-23T07:38:04Z  machine check: SMBIOS UUID matches (UUID 99A14D56-3705-4D71-73E0-037D5F292CDD serial VMware-56 4d a1 99 05 37 71 4d-73 e0 03 7d 5f 29 2c dd)
+2026-12-23T07:38:04Z  PK: matches the evidence (45 bytes)
+2026-12-23T07:38:04Z  KEK: matches the evidence (3066 bytes)
+2026-12-23T07:38:04Z  dbx: matches the evidence (17448 bytes)
+2026-12-23T07:38:04Z  Not applied: the partial-match confirmation word was not typed. Nothing was written.
+2026-12-23T07:38:23Z  === sbx apply (dry-run=false) kit=D:\kit-partial host= match=partial appendMode=append tool=0.2.0 exeSha256=9eb0a2b98288f43e
+2026-12-23T07:38:23Z  kit-check: kit-check OK: 1 steps verified
+2026-12-23T07:38:23Z  machine check: SMBIOS UUID matches (UUID 99A14D56-3705-4D71-73E0-037D5F292CDD serial VMware-56 4d a1 99 05 37 71 4d-73 e0 03 7d 5f 29 2c dd)
+2026-12-23T07:38:23Z  PK: matches the evidence (45 bytes)
+2026-12-23T07:38:23Z  KEK: matches the evidence (3066 bytes)
+2026-12-23T07:38:23Z  dbx: matches the evidence (17448 bytes)
+2026-12-23T07:38:23Z  partial match: confirmed by typing PARTIAL
+2026-12-23T07:38:23Z  db: writing 01-fwupd-DBUpdateOROM2023.bin (4840 bytes, attrs=0x67)
+2026-12-23T07:38:23Z  db: 01-fwupd-DBUpdateOROM2023.bin accepted; now 9654 bytes sha256=cabdfe64c81194d64b7d08b329ca25f4d3824e7222f7c1dfb2e9d585a7a12392 (1 new entries, NTSTATUS 0x00000000)
+2026-12-23T07:38:23Z  result: exit=0 SUCCESS

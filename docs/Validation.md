@@ -8,7 +8,13 @@ whether it works.
 Run the whole checklist in a VM first. A wrong kit there costs a file copy. Then repeat it
 on real PCs.
 
-**Status: not run yet.** There is no saved evidence.
+**Status: full VM checklist H1-H7 passed across 3 VMs / multi-OEM SMBIOS profiles ([2026-12-22-vmware-workstation](validation/2026-12-22-vmware-workstation/notes.md)); real physical hardware not run yet.**
+The initial VMware Workstation 17.6.2 run passed Loop 1 (`db`), H1-H6, and H4a-H4d while
+uncovering VMware's in-place SHA-256 `dbx` ESL coalescing (`24,840 B` vs EDK2 `24,896 B`).
+After adding `appendMode: "coalesce"` and full diagnostic logging (`collect.log`,
+`solve.log`, `apply.log`, `verify.log`), all H1-H7 checks passed across 3 distinct VMs
+(3-step `db`+2x`dbx` recovery, H7 hard power-cut mid-apply resume, `partial` typed-word
+gate, separate MSI/AMI OEM SMBIOS VM pure `dbx`-only recovery, and cross-OEM refusals).
 
 Contents:
 [Requirements](#what-each-step-needs) |

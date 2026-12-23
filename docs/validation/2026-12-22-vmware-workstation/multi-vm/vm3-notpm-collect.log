@@ -1,0 +1,15 @@
+2026-12-23T07:44:30Z  === sbx collect (BitLocker Boot Recovery 0.2.0, exeSha256=9eb0a2b98288f43eb44cb85b6d6c533ecaec0ca1ecb446c6224e06116b88bcea) ===
+2026-12-23T07:44:30Z  outDir=C:\vm3-hp-collect withBootLogs=false
+2026-12-23T07:44:30Z  SeSystemEnvironmentPrivilege enabled
+2026-12-23T07:44:30Z  os: Windows (TM) 10 Preinstallation Environment 24H2 build 26100.9457 winre=true arch=x64 host=
+2026-12-23T07:44:30Z  smbios: vendor="VMware, Inc." product="VMware20,1" bios="VMW201.00V.24006586.B64.2406042154" (06/04/2024) serial="VMware-56 4d db 06 8c 93 5a 28-ba f1 1d 00 8c f5 4c ad" uuid="06DB4D56-938C-285A-BAF1-1D008CF54CAD"
+2026-12-23T07:44:30Z  SecureBoot: present=true hex=01 enabled=true
+2026-12-23T07:44:30Z  SetupMode: present=true value=0
+2026-12-23T07:44:31Z  var PK: bytes=45 attrs=0x27 lists=1 entries=1 sha256=d0e3093fae03f0fdc8927357254047224eda90e855026ca0293f4065752a3eb7 eventSha256=006f4a9c22348c1222f5172d75dd69be9e86f23f6113267548129881fb692089
+2026-12-23T07:44:31Z  var KEK: bytes=3066 attrs=0x27 lists=2 entries=2 sha256=0e55836c2d37125762f338b2abc1ee7e84bc757a8324fdc34bb42ec9c1c75fa7 eventSha256=43add62811712e9dea04d29b0f219695b57fb7769754f2be55938ce288094a93
+2026-12-23T07:44:32Z  var db: bytes=8151 attrs=0x27 lists=6 entries=6 sha256=27b5165c00834be369be3d3a09caf8f5059af9f90c7c7076e4fd64c39cc3d0e2 eventSha256=4058fc5f9444d6e7c75106f39f01853d111b90cab4e9870ab40ca2ef4c0601e1
+2026-12-23T07:44:32Z  var dbx: bytes=13608 attrs=0x27 lists=2 entries=267 sha256=b84c461c8d922f2b9e4166e4bba7222b95181dafff12e6f302b45afa33fa5308 eventSha256=0adebe2787e047a326eaf9240a40a85d007f8c293c24109f366d44d5ff9f78c3
+2026-12-23T07:44:32Z  var dbt: present=false
+2026-12-23T07:44:32Z  bitlocker summary: disksScanned=1 volumes=0 tpmProtectors=0 withPolicy=0 note=""
+2026-12-23T07:44:32Z  tbs bootLog: present=false model= pcr7= pcr7Replay= pcr11= note="TBS boot log not read: Tbsi_Get_TCG_Log_Ex: no compatible TPM was found (0x8028400F)"
+2026-12-23T07:44:32Z  collect complete (warnings=0)

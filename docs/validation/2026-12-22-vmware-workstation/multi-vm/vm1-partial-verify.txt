@@ -1,0 +1,2 @@
+VERIFIED: the firmware variables equal the target state and Secure Boot is on. Unplug the USB and start Windows. After Windows starts, save the recovery key with: manage-bde -protectors -get C:
+PVERIFY_RC=0 

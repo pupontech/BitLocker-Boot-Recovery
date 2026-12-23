@@ -16,8 +16,9 @@ type fakeWrite struct {
 
 // Write numbers below are 1-based and count every Write call; 0 disables the fault.
 type fakeStore struct {
-	vars   map[string][]byte
-	writes []fakeWrite // every Write call, accepted or not
+	vars       map[string][]byte
+	writes     []fakeWrite // every Write call, accepted or not
+	appendMode AppendMode  // "" = EDK2 trailing; "coalesce" = in-place SHA-256 coalescing
 
 	rejectWrite     int    // this write returns rejectStatus and changes nothing
 	rejectStatus    uint32 // defaults to statusAccessDenied
@@ -116,7 +117,7 @@ func (s *fakeStore) Write(name string, guid [16]byte, data []byte, attrs uint32)
 		}
 		present = PresentKeys(db)
 	}
-	next, _, _, err := SimulateAppend(cur, env.Database, present)
+	next, _, _, err := SimulateAppendWithMode(cur, env.Database, present, s.appendMode)
 	if err != nil {
 		return fakeStatusError(name, 0xC000000D)
 	}

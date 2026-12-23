@@ -1,0 +1,4 @@
+Swapped step contents: 01-fwupd-DBXUpdate-20230509.x64.bin <-> 02-fwupd-DBXUpdate-20250507.x64.bin
+Command: bin\sbx.exe kit-check --kit E:\bbr-vm\kit-h4a-swapped
+Exit code: 2
+kit-check FAILED: kit file 01-fwupd-DBXUpdate-20230509.x64.bin does not match the hash recorded when the kit was built

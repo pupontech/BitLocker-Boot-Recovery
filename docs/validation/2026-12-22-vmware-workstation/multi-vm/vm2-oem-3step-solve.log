@@ -1,0 +1,13 @@
+2026-12-22T22:02:36Z  === sbx solve (BitLocker Boot Recovery 0.2.0, exeSha256=9eb0a2b98288f43eb44cb85b6d6c533ecaec0ca1ecb446c6224e06116b88bcea) ===
+2026-12-22T22:02:36Z  evidence=E:\bbr-vm\evidence\vm2-locked-extract\vm2-locked-collect archive=archive reference=
+2026-12-22T22:02:36Z  host= arch=x64 secureBoot=true maxStates=50000 maxAuth=0 maxSeconds=0 noTiers=false
+2026-12-22T22:02:36Z  archiveUpdates: dbx=16 db=4 kek=0
+2026-12-22T22:02:36Z  target: kind=sealed var= detail=disk 0 partition 3 TPM protector (PCRs [7 11]) value=73c8bb3ae76a301a6f075438eb748afcd4aa705637834eb8bb5b5bd7e60f1e9d
+2026-12-22T22:02:36Z  result: status=exact explored=5790 matches=1
+2026-12-22T22:02:36Z  message: Match (fullDigest): db: 1 update(s) in order -> 9654 bytes; dbx: 2 update(s) in order -> 24840 bytes
+2026-12-22T22:02:36Z  match[1]: evidence=fullDigest appendMode=coalesce pcr7=d3405036f89dc4a400ad4dd8369b9ba77b2a7da5893655adde666f0518a3e0e9 authorities=[9289fee8] target=disk 0 partition 3 TPM protector (PCRs [7 11])
+2026-12-22T22:02:36Z    db: 8151 -> 9654 bytes startSha256=27b5165c00834be3 endSha256=cabdfe64c81194d6 steps=1
+2026-12-22T22:02:36Z      step 1: db/fwupd-DBUpdateOROM2023.bin -> 9654 bytes (+1 entries) sha256=cabdfe64c81194d6 anchor="Microsoft Corporation KEK CA 2011" hyp=false
+2026-12-22T22:02:36Z    dbx: 17448 -> 24840 bytes startSha256=fa0b1243801360b7 endSha256=281d3e8443a1471b steps=2
+2026-12-22T22:02:36Z      step 1: dbx/fwupd-DBXUpdate-20230509.x64.bin -> 24696 bytes (+151 entries) sha256=ee116415a9651ba9 anchor="Microsoft Corporation KEK CA 2011" hyp=false
+2026-12-22T22:02:36Z      step 2: dbx/fwupd-DBXUpdate-20250507.x64.bin -> 24840 bytes (+3 entries) sha256=281d3e8443a1471b anchor="Microsoft Corporation KEK CA 2011" hyp=false

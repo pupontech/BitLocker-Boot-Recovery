@@ -1,0 +1,2 @@
+VERIFIED: the firmware variables equal the target state and Secure Boot is on. Unplug the USB and start Windows. After Windows starts, save the recovery key with: manage-bde -protectors -get C: NOTE: PCR 7 differs from the prediction (TPM ba56d03047575526, predicted d3405036f89dc4a4): the boot path differs (USB media) or the firmware model differs. This alone is not a failure; the variables match the target.
+H7_VERIFY_RC=0 

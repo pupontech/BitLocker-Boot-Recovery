@@ -1,0 +1,17 @@
+2026-12-23T07:38:23Z  === sbx apply (dry-run=false) kit=D:\kit-partial host= match=partial appendMode=append tool=0.2.0 exeSha256=9eb0a2b98288f43e
+2026-12-23T07:38:23Z  kit-check: kit-check OK: 1 steps verified
+2026-12-23T07:38:23Z  machine check: SMBIOS UUID matches (UUID 99A14D56-3705-4D71-73E0-037D5F292CDD serial VMware-56 4d a1 99 05 37 71 4d-73 e0 03 7d 5f 29 2c dd)
+2026-12-23T07:38:23Z  PK: matches the evidence (45 bytes)
+2026-12-23T07:38:23Z  KEK: matches the evidence (3066 bytes)
+2026-12-23T07:38:23Z  dbx: matches the evidence (17448 bytes)
+This kit comes from a screen-fragment match: 8 hex characters (32 bits) of the expected digest
+matched one reachable state of the archive. That is strong evidence but not proof. No full
+sealed PCR digest or reference snapshot confirmed it. If it is wrong, the PC still asks
+for the recovery key after the reboot, and the entries this kit appends stay in firmware.
+This kit is based on a 32-bit fragment match, not a full sealed digest. Type PARTIAL to continue: 
+2026-12-23T07:38:23Z  partial match: confirmed by typing PARTIAL
+2026-12-23T07:38:23Z  db: writing 01-fwupd-DBUpdateOROM2023.bin (4840 bytes, attrs=0x67)
+2026-12-23T07:38:23Z  db: 01-fwupd-DBUpdateOROM2023.bin accepted; now 9654 bytes sha256=cabdfe64c81194d64b7d08b329ca25f4d3824e7222f7c1dfb2e9d585a7a12392 (1 new entries, NTSTATUS 0x00000000)
+2026-12-23T07:38:23Z  result: exit=0 SUCCESS
+SUCCESS: every planned update was accepted and the firmware variables now equal the target state byte for byte. Reboot into the USB once more and run verify.cmd, then start Windows.
+ACCEPT_RC=0 

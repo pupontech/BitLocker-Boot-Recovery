@@ -1,0 +1,185 @@
+===============================================================================
+ BitLocker Boot Recovery 0.2.0 - Dell & HP Hardware Testing Guide
+===============================================================================
+
+IMPORTANT SAFETY RULES (READ FIRST)
+-----------------------------------
+1. ONLY run Phase B (BIOS reset / lockout test) on SPARE test Dell and HP PCs
+   you own -- NEVER on a live client machine with irreplaceable data.
+2. NEVER clear the TPM ("Clear TPM" / "TPM Reset to Factory Defaults").
+   Clearing the TPM permanently destroys the BitLocker TPM key.
+3. ALWAYS save the 48-digit BitLocker recovery key OFF the test PC (and verify
+   its Key ID matches `manage-bde -protectors -get C:`) BEFORE touching BIOS.
+4. This ZIP contains NO Microsoft .bin update files. Run "Build / refresh the
+   update archive" once on your bench PC (needs internet) to download the
+   official Microsoft-signed updates.
+
+
+===============================================================================
+ PHASE A: 100% READ-ONLY COMPATIBILITY CHECK (ZERO RISK -- DO THIS FIRST!)
+===============================================================================
+Run this on your Dell and HP PCs while Windows is booted normally.
+It writes NOTHING to BIOS, TPM, or disks.
+
+1. Extract this ENTIRE ZIP onto a folder on the test PC (or USB drive).
+2. Open the `hardware-test` folder and double-click:
+       1-Run-ReadOnly-Check.bat
+   (Approve the Administrator UAC prompt.)
+3. Read the on-screen verdict:
+   - [PASS] Secure Boot ON, SetupMode = 0
+   - [PASS] Live TPM PCR 7 model = EXACT MATCH
+     (This immediately proves whether this Dell/HP BIOS measures PCR 7
+      the same way sbx models it -- BEFORE you ever reset BIOS!)
+   - [PASS] BitLocker TPM protector = PCRs [7] or [7,11], policyShapeOk=true
+   - [PASS] Recovery key backup present
+4. If the verdict is STOP (for example, PCR 7 model MISMATCH or unsupported
+   PCRs like 0,2,4,7,11):
+   - Do NOT reset the BIOS.
+   - Send back the folder `hardware-test-results\<PC>\SHAREABLE-REPORT\`
+     (it contains ZERO recovery keys).
+5. If BitLocker is not enabled yet on your spare test PC:
+   - Run Windows Update first so the PC has real db / dbx updates applied
+     (check Event Viewer -> System -> TPM-WMI events 1034 / 1036, or confirm
+     `dbx` is larger than factory).
+   - Enable BitLocker on C: (TPM + Recovery Password), wait for encryption
+     to hit 100% ("Protection On"), reboot twice to verify auto-unlock, then
+     re-run `1-Run-ReadOnly-Check.bat`.
+
+
+===============================================================================
+ PHASE B: CONTROLLED LOCKOUT & RECOVERY TEST (SPARE DELL / HP ONLY)
+===============================================================================
+
+STEP 1 -- PREPARE BENCH PC & RECOVERY USB (on your technician bench PC)
+-----------------------------------------------------------------------
+1. Extract this ZIP on your bench PC and launch:
+       Run-BitLockerBootRecoveryGui.bat
+2. Run "Build / refresh the update archive" (requires internet; pulls the
+   pinned Microsoft-signed updates from fwupd/dbx-firmware + local Windows
+   SecureBootUpdates).
+3. Expand "More" -> run "Prepare a recovery USB" on a FAT32 USB drive
+   (type WRITE to confirm).
+   TIP: You also need a Windows 10/11 setup USB (or working built-in WinRE)
+   to reach a WinRE Command Prompt on the locked PC.
+
+STEP 2 -- COPY PRIVATE BACKUP OFF THE TEST PC!
+----------------------------------------------
+From Phase A, copy the ENTIRE folder:
+    hardware-test-results\<Vendor>-<Model>-<Time>\PRIVATE-BACKUP-DO-NOT-SHARE\
+to your bench PC (or another USB drive).
+Confirm `recovery-key-BACKUP-DO-NOT-SHARE.txt` has the 48-digit recovery key
+and verify its Key ID!
+
+STEP 3 -- TRIGGER THE BITLOCKER LOCKOUT (BIOS SECURE BOOT KEY RESET ONLY!)
+--------------------------------------------------------------------------
+Reboot the test PC into BIOS Setup and reset ONLY the Secure Boot keys to
+factory defaults:
+
+  [DELL] (OptiPlex / Latitude / Precision)
+  - Press F2 at startup -> BIOS Setup.
+  - Go to: Boot Configuration (or Security) -> Secure Boot.
+  - Keep Secure Boot = ON.
+  - Click "Reset All Keys to Default" or "Restore Factory Keys" (under
+    Expert Key Management / Secure Boot Mode).
+  - DO NOT click "Clear TPM", "PPT Clear", or "Load BIOS Defaults" if it
+    resets TPM settings!
+  - Save & Exit.
+
+  [HP] (EliteBook / ProBook / ProDesk / ZBook)
+  - Press F10 at startup -> BIOS Setup.
+  - Go to: Security -> Secure Boot Configuration (or BIOS Sure Start /
+    Secure Boot Keys).
+  - Keep Secure Boot = Enabled.
+  - Select "Reset Secure Boot keys to factory defaults" (or "Clear Secure
+    Boot keys" -> "Install default factory keys" -- ensure Setup Mode is OFF
+    and Secure Boot is ON after saving).
+  - DO NOT select "TPM Reset to Factory Defaults" or "Clear TPM"!
+  - Save & Exit.
+
+CONFIRM LOCKOUT:
+- Let the PC boot normally. It MUST stop at the blue "BitLocker recovery"
+  screen ("Secure Boot policy has unexpectedly changed").
+- Take a photo of the screen (especially the `Details:` line at the bottom
+  if shown -- do NOT type the recovery key!).
+- If Windows booted straight to the desktop instead, the BIOS reset did not
+  wipe db/dbx (or Secure Boot was not active).
+
+STEP 4 -- COLLECT EVIDENCE IN WINRE (READ-ONLY)
+-----------------------------------------------
+1. Boot the locked PC into WinRE Command Prompt:
+   - Either press Esc on the BitLocker screen -> Troubleshoot -> Advanced
+     options -> Command Prompt, OR
+   - Boot a Windows 10/11 USB (Dell: F12 Boot Menu; HP: F9 Boot Menu),
+     wait for Windows Setup, and press Shift+F10.
+2. Plug in your Recovery USB and find its drive letter (`diskpart` ->
+   `list volume` -> `exit`). Suppose it is `D:`.
+3. Run:
+       D:\BitLockerBootRecovery\collect.cmd
+4. Confirm `COLLECT_SUMMARY` prints:
+       secureBoot=on setupMode=0; bitlocker volumes=1 ... withPolicy=1
+5. Shut down WinRE (`wpeutil shutdown`) and move the USB to your bench PC.
+
+STEP 5 -- ANALYZE & BUILD THE RECOVERY KIT (ON BENCH PC)
+--------------------------------------------------------
+1. Copy the new `evidence-...` folder from the USB to your bench PC.
+2. In `Run-BitLockerBootRecoveryGui.bat`, run:
+       "Analyze a locked PC and build the recovery kit"
+3. TEST WITHOUT THE SNAPSHOT FIRST (choose "No snapshot" when asked):
+   - This tests real-world recovery from the sealed TPM PCR digest alone!
+   - Open `report.html` and check:
+     - Status = `exact`
+     - Notice whether it used EDK2 trailing layout or `appendMode: coalesce`.
+   - (If it returns `no_match` or `hypothesis`, copy
+     `C:\Windows\System32\SecureBootUpdates` from another PC at the same
+     Windows patch level and run:
+     `bin\sbx.exe archive refresh --out archive --from-dir <folder>`
+     then analyze again. You can also test a second run WITH your Phase A
+     snapshot to compare.)
+4. Expand "More" -> run "Copy a recovery kit to a USB drive" (type WRITE).
+
+STEP 6 -- APPLY & VERIFY IN WINRE (ON THE LOCKED DELL / HP)
+-----------------------------------------------------------
+1. Boot the locked PC back into WinRE Command Prompt (Dell: F12; HP: F9).
+2. Run a read-only dry run first (replace D: and kit folder name):
+       D:\BitLockerRecoveryKit\sbx.exe apply --kit D:\BitLockerRecoveryKit --dry-run
+   Confirm it prints: `DRY RUN: the plan and the current firmware state match`.
+3. Run the real apply:
+       D:\BitLockerRecoveryKit\apply.cmd
+   - Expected: every step prints `accepted` and ends with `SUCCESS`.
+   - If firmware returns `NTSTATUS 0xC0000022` or write-protected on every
+     step: this OEM BIOS blocks runtime WinRE variable writes. Load the
+     numbered `.bin` files listed in `order.txt` one by one from the BIOS
+     Secure Boot key management menu using APPEND / UPDATE (never Replace).
+4. Reboot BACK into WinRE Command Prompt and run:
+       D:\BitLockerRecoveryKit\verify.cmd
+   Confirm it prints `VERIFIED` and `Secure Boot is on`.
+
+STEP 7 -- UNPLUG USB & BOOT WINDOWS TWICE (THE MOMENT OF TRUTH!)
+----------------------------------------------------------------
+1. Unplug ALL USB drives and boot normally via `Windows Boot Manager`.
+2. PASS = Windows boots straight to the sign-in screen WITHOUT asking for
+   the 48-digit BitLocker recovery key!
+3. Inside Windows (Admin CMD), run:
+       <USB>\BitLockerRecoveryKit\sbx.exe verify --kit <USB>\BitLockerRecoveryKit
+   Check whether it says `PCR 7 equals the prediction (...)`.
+4. Reboot ONE MORE TIME to confirm it still unlocks automatically.
+5. NOTE: If BitLocker still asks for the key after `verify.cmd` passed:
+   - Do NOT enter the recovery key yet!
+   - Photograph the `Details:` line on the BitLocker screen (e.g. if it says
+     `OSLoaderAuthoritySignature`, the BIOS reset may have removed the NVRAM
+     `Windows Boot Manager` entry and booted `\EFI\Boot\bootx64.efi` instead).
+   - Boot WinRE and run `collect.cmd` once more to capture the post-apply state.
+
+
+===============================================================================
+ WHAT LOGS TO SEND BACK IF ANYTHING FAILS (OR SUCCEEDS!)
+===============================================================================
+Every step writes a full diagnostic log automatically:
+  - Phase A:  `hardware-test-results\<PC>\SHAREABLE-REPORT\hardware-test-report.txt`
+              `hardware-test-results\<PC>\SHAREABLE-REPORT\collect.log`
+  - WinRE:    `evidence-...\collect.log` and `collect.json`
+  - Bench PC: `solve.log`, `case\solve.log`, `case\solve.json`, `report.html`
+  - Kit USB:  `apply.log`, `verify.log`, `plan.json`
+
+NEVER share `PRIVATE-BACKUP-DO-NOT-SHARE\` or any file containing the 48-digit
+BitLocker recovery key!

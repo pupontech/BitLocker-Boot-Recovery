@@ -1,0 +1,32 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><title>BitLocker Boot Recovery - analysis report</title>
+<style>body{font-family:Segoe UI,Arial,sans-serif;margin:24px;color:#1b1f24;line-height:1.45}h1{font-size:22px}h2{font-size:16px;margin-top:22px;border-bottom:1px solid #d0d7de;padding-bottom:3px}table{border-collapse:collapse;margin:8px 0}td,th{border:1px solid #d0d7de;padding:4px 8px;text-align:left;font-size:13px}th{background:#f6f8fa}code{background:#f6f8fa;padding:1px 4px;border-radius:3px}.bad{color:#b42318}.ok{color:#1a7f37}.muted{color:#57606a}</style></head><body>
+<h1>BitLocker Boot Recovery - analysis report</h1>
+<p class="muted">Generated 2026-12-22 22:51:32 by BitLocker Boot Recovery 0.2.0</p>
+<h2>Result</h2><p><b class="ok">exact</b> &mdash; Match (fullDigest): db: 1 update(s) in order -&gt; 9654 bytes; dbx already at the target</p>
+<table><tr><th>Evidence folder</th><td>E:\bbr-vm\evidence\h1-extract\h1-evidence</td></tr>
+<tr><th>Recovery kit</th><td>E:\bbr-vm\case-ps-report\kit</td></tr>
+<tr><th>Locked PC</th><td>VMware, Inc. VMware20,1, serial VMware-56 4d a1 99 05 37 71 4d-73 e0 03 7d 5f 29 2c dd (x64)</td></tr>
+<tr><th>States explored</th><td>1 of 50000</td></tr>
+</table>
+<h2>Target evidence used</h2><table><tr><th>Kind</th><th>Variable</th><th>Detail</th><th>Value</th></tr>
+<tr><td>sealed</td><td></td><td>disk 0 partition 3 TPM protector (PCRs [7 11])</td><td><code>d4c3d3fe9ead8ef1f6e59a632b593a8e1e97992dd09106175d99b00bbaa99973</code></td></tr>
+</table>
+<h2>Matches</h2>
+<h3>Match 1</h3>
+<p>Evidence: <b>fullDigest</b>
+<br>Predicted PCR 7: <code>83997d3d478d743e1658e42a8f9a06078675a38e5dfb0bcd4592a546b0509b09</code>
+<br>Boot authority db entries: <code>9289fee8</code>
+</p>
+<p>Reproduces the 256-bit PCR digest sealed in the TPM protector.</p>
+<h4>db: 8151 bytes &rarr; 9654 bytes, sha256 <code>cabdfe64c81194d64b7d08b329ca25f4d3824e7222f7c1dfb2e9d585a7a12392</code></h4>
+<table><tr><th>#</th><th>Update file</th><th>Size after</th><th>New entries</th><th>Date</th></tr>
+<tr><td>1</td><td><code>fwupd-DBUpdateOROM2023.bin</code></td><td>9654</td><td>1</td><td></td></tr>
+</table>
+<h4>dbx: 17448 bytes &rarr; 17448 bytes, sha256 <code>fa0b1243801360b7e66309216890997a14d4a0e1d19889f368aad405c055134d</code></h4>
+<p class="muted">Already at the target state; no update needed.</p>
+<h2>What next</h2><ul>
+<li>If a kit was built: copy it to the recovery USB (Copy a kit to USB mode), boot the locked PC into WinRE Command Prompt, run <code>apply.cmd</code> from the kit folder, reboot, then run <code>verify.cmd</code>.</li>
+<li>Never clear the TPM and never use a firmware option that resets security settings.</li>
+<li>The 48-digit BitLocker recovery key still works at any time.</li>
+</ul></body></html>

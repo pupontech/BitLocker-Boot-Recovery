@@ -1,0 +1,99 @@
+{
+  "schema": 1,
+  "tool": "BitLocker Boot Recovery 0.2.0",
+  "generatedAt": "2026-12-22T21:15:36Z",
+  "status": "exact",
+  "message": "Match (fullDigest): db: 1 update(s) in order -\u003e 9654 bytes; dbx: 2 update(s) in order -\u003e 24840 bytes",
+  "evidenceDir": "E:\\bbr-vm\\evidence\\h4d-extract\\h1-3step",
+  "architecture": "x64",
+  "secureBootEnabled": true,
+  "archiveDir": "archive",
+  "archiveUpdates": {
+    "db": 4,
+    "dbx": 16,
+    "kek": 0
+  },
+  "targets": [
+    {
+      "kind": "sealed",
+      "detail": "disk 0 partition 3 TPM protector (PCRs [7 11])",
+      "value": "73c8bb3ae76a301a6f075438eb748afcd4aa705637834eb8bb5b5bd7e60f1e9d"
+    }
+  ],
+  "exploredStates": 5790,
+  "stateLimit": 50000,
+  "matches": [
+    {
+      "variables": {
+        "db": {
+          "variable": "db",
+          "startSize": 8151,
+          "startSha256": "27b5165c00834be369be3d3a09caf8f5059af9f90c7c7076e4fd64c39cc3d0e2",
+          "steps": [
+            {
+              "file": "fwupd-DBUpdateOROM2023.bin",
+              "path": "db/fwupd-DBUpdateOROM2023.bin",
+              "payloadSha256": "b5053137a3008e26ba8448eca1482a020d8487e4e4f0a012dd0d582d6eb1a316",
+              "sizeAfter": 9654,
+              "sha256After": "cabdfe64c81194d64b7d08b329ca25f4d3824e7222f7c1dfb2e9d585a7a12392",
+              "addedLists": [
+                1
+              ],
+              "addedEntries": 1,
+              "anchor": "Microsoft Corporation KEK CA 2011"
+            }
+          ],
+          "endSize": 9654,
+          "endSha256": "cabdfe64c81194d64b7d08b329ca25f4d3824e7222f7c1dfb2e9d585a7a12392",
+          "endEventSha256": "456642a6adad0d2f1c282fcb41e9d054ea7b5c4ab375b6c60a03695833f96cd8"
+        },
+        "dbx": {
+          "variable": "dbx",
+          "startSize": 17448,
+          "startSha256": "fa0b1243801360b7e66309216890997a14d4a0e1d19889f368aad405c055134d",
+          "steps": [
+            {
+              "file": "fwupd-DBXUpdate-20230509.x64.bin",
+              "path": "dbx/fwupd-DBXUpdate-20230509.x64.bin",
+              "payloadSha256": "920e358e0fa61c06d5b713e3e3a709ba994a430c9395d48e2c44010125768784",
+              "sizeAfter": 24696,
+              "sha256After": "ee116415a9651ba9f870235c6c7c75344e12d348de9fcdaa572d2cdbdaed6330",
+              "addedLists": [
+                151
+              ],
+              "addedEntries": 151,
+              "stamp": "2023-05-09",
+              "anchor": "Microsoft Corporation KEK CA 2011"
+            },
+            {
+              "file": "fwupd-DBXUpdate-20250507.x64.bin",
+              "path": "dbx/fwupd-DBXUpdate-20250507.x64.bin",
+              "payloadSha256": "603fbce75dfa19dcd3a16b0e7dccc5592827275618dd487a1de78b0fec47f801",
+              "sizeAfter": 24840,
+              "sha256After": "281d3e8443a1471beeca0be044e6e7430b6d3a7c69e05f78e6aaec76d95abb6d",
+              "addedLists": [
+                3
+              ],
+              "addedEntries": 3,
+              "stamp": "2025-05-07",
+              "anchor": "Microsoft Corporation KEK CA 2011"
+            }
+          ],
+          "endSize": 24840,
+          "endSha256": "281d3e8443a1471beeca0be044e6e7430b6d3a7c69e05f78e6aaec76d95abb6d",
+          "endEventSha256": "78b0220c58e7cee7052973a5e1fe86d5ff8196f7b8dcb1aea4534b3b28e8c92f"
+        }
+      },
+      "evidence": [
+        "fullDigest"
+      ],
+      "authorities": [
+        "9289fee8"
+      ],
+      "computedPcr7": "d3405036f89dc4a400ad4dd8369b9ba77b2a7da5893655adde666f0518a3e0e9",
+      "target": "disk 0 partition 3 TPM protector (PCRs [7 11])",
+      "note": "Reproduces the 256-bit PCR digest sealed in the TPM protector (firmware coalesces appended SHA-256 dbx entries into the existing signature list).",
+      "appendMode": "coalesce"
+    }
+  ]
+}

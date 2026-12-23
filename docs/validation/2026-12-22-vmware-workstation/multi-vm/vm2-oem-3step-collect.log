@@ -1,0 +1,16 @@
+2026-12-23T08:02:20Z  === sbx collect (BitLocker Boot Recovery 0.2.0, exeSha256=9eb0a2b98288f43eb44cb85b6d6c533ecaec0ca1ecb446c6224e06116b88bcea) ===
+2026-12-23T08:02:20Z  outDir=D:\vm2-locked-collect withBootLogs=false
+2026-12-23T08:02:20Z  SeSystemEnvironmentPrivilege enabled
+2026-12-23T08:02:20Z  os: Windows (TM) 10 Preinstallation Environment 24H2 build 26100.9457 winre=true arch=x64 host=
+2026-12-23T08:02:20Z  smbios: vendor="Micro-Star International Co., Ltd." product="MS-7D31" bios="VMW201.00V.24006586.B64.2406042154" (06/04/2024) serial="Default string" uuid="47A64D56-65F8-73C9-9975-420162292E77"
+2026-12-23T08:02:20Z  SecureBoot: present=true hex=01 enabled=true
+2026-12-23T08:02:20Z  SetupMode: present=true value=0
+2026-12-23T08:02:20Z  var PK: bytes=45 attrs=0x27 lists=1 entries=1 sha256=d0e3093fae03f0fdc8927357254047224eda90e855026ca0293f4065752a3eb7 eventSha256=006f4a9c22348c1222f5172d75dd69be9e86f23f6113267548129881fb692089
+2026-12-23T08:02:20Z  var KEK: bytes=3066 attrs=0x27 lists=2 entries=2 sha256=0e55836c2d37125762f338b2abc1ee7e84bc757a8324fdc34bb42ec9c1c75fa7 eventSha256=43add62811712e9dea04d29b0f219695b57fb7769754f2be55938ce288094a93
+2026-12-23T08:02:20Z  var db: bytes=8151 attrs=0x27 lists=6 entries=6 sha256=27b5165c00834be369be3d3a09caf8f5059af9f90c7c7076e4fd64c39cc3d0e2 eventSha256=4058fc5f9444d6e7c75106f39f01853d111b90cab4e9870ab40ca2ef4c0601e1
+2026-12-23T08:02:20Z  var dbx: bytes=17448 attrs=0x27 lists=2 entries=347 sha256=fa0b1243801360b7e66309216890997a14d4a0e1d19889f368aad405c055134d eventSha256=a67dfadb8aecd09ba964f96d431416d9b679aaa32f8d9ba36c5ec498dc28a023
+2026-12-23T08:02:20Z  var dbt: present=false
+2026-12-23T08:02:20Z  bitlocker: disk=0 part=3 tpmProtector pcrs=[7 11] policyShapeOk=true pcrDigest=73c8bb3ae76a301a6f075438eb748afcd4aa705637834eb8bb5b5bd7e60f1e9d
+2026-12-23T08:02:20Z  bitlocker summary: disksScanned=2 volumes=1 tpmProtectors=1 withPolicy=1 note=""
+2026-12-23T08:02:20Z  tbs bootLog: present=true model=match pcr7=8d1e0c6908297fb71e88f31a669a751d7cc95e1550a3c3f8aa690ed04e400eb7 pcr7Replay=8d1e0c6908297fb71e88f31a669a751d7cc95e1550a3c3f8aa690ed04e400eb7 pcr11=02659bc26ca9ea3683b301e61750282f0bfdd581a1f6ce39d22d16b5108139b2 note="the log's Secure Boot variable, separator and authority events replay to the log's PCR 7; the log replays to the TPM's PCR 7"
+2026-12-23T08:02:20Z  collect complete (warnings=0)
