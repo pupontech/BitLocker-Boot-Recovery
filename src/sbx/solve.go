@@ -604,7 +604,7 @@ func (a *Archive) searchFragment(variable string, start []byte, expected string,
 
 func (a *Archive) searchFragmentWithMode(variable string, start []byte, expected string, maxStates int, stopAtTwo bool, extras []*Update, order string, mode AppendMode) (*fragmentResult, error) {
 	res := &fragmentResult{}
-	dbStart, err := ParseDatabase(start)
+	dbStart, err := parseStartDatabase(variable, start)
 	if err != nil {
 		return nil, fmt.Errorf("current %s is not a valid signature database: %w", variable, err)
 	}
@@ -779,7 +779,7 @@ func (a *Archive) searchReferenceWithMode(variable string, start, target []byte,
 		res.exhausted = true
 		return res, nil
 	}
-	dbStart, err := ParseDatabase(start)
+	dbStart, err := parseStartDatabase(variable, start)
 	if err != nil {
 		return nil, fmt.Errorf("current %s is not a valid signature database: %w", variable, err)
 	}
@@ -1068,8 +1068,8 @@ func (a *Archive) searchSealedWith(ev *Evidence, target sealedTarget, o sealedSe
 	pk := vars["PK"]
 	curKEK := vars["KEK"]
 	curDB := vars["db"]
-	curDBX := vars["dbx"]
-	if len(pk) == 0 || len(curKEK) == 0 || len(curDB) == 0 || len(curDBX) == 0 {
+	curDBX, haveDBX := vars["dbx"] // may be empty: see LoadEvidence
+	if len(pk) == 0 || len(curKEK) == 0 || len(curDB) == 0 || !haveDBX {
 		out.reason = "the evidence is missing PK, KEK, db or dbx"
 		return out
 	}
@@ -1452,7 +1452,7 @@ func (a *Archive) searchSealedWith(ev *Evidence, target sealedTarget, o sealedSe
 
 // Solve runs the analysis and returns the result (never returns an error for
 // "no match"; errors are reserved for unusable inputs).
-func Solve(opts SolveOptions) (*SolveResult, error) {
+func Solve(opts SolveOptions) (res *SolveResult, err error) {
 	if opts.MaxStates <= 0 {
 		opts.MaxStates = 50000
 	}
@@ -1476,7 +1476,7 @@ func Solve(opts SolveOptions) (*SolveResult, error) {
 	if kekRaw := ev.Vars["KEK"]; len(kekRaw) > 0 {
 		arch, _ = arch.FilterForKEK(kekRaw)
 	}
-	res := &SolveResult{
+	res = &SolveResult{
 		Schema:        1,
 		Tool:          toolName() + " " + Version,
 		GeneratedAt:   time.Now().UTC().Format(time.RFC3339),
@@ -1491,10 +1491,23 @@ func Solve(opts SolveOptions) (*SolveResult, error) {
 		Matches:       []*Match{},
 		Warnings:      append([]string{}, arch.Warnings...),
 	}
+	// Advisory: put first, whatever the search finds.
+	if tpmDoesNotRecognise(ev.Bitlocker) {
+		defer func() {
+			if res != nil {
+				res.Warnings = append([]string{tpmNotRecognisedWarning}, res.Warnings...)
+				res.Message = strings.TrimSpace(tpmNotRecognisedWarning + " " + res.Message)
+			}
+		}()
+	}
 	res.Warnings = append(res.Warnings, ev.Info.Warnings...)
 	res.Warnings = append(res.Warnings, ev.Warnings...)
 	if ev.BootLog != nil && ev.BootLog.Present && ev.BootLog.Model == "mismatch" {
-		res.Warnings = append(res.Warnings, "the measured boot log in this evidence does not replay to the TPM's PCR 7 with this solver's model; a sealed-digest result is not reliable")
+		why := "the measured boot log in this evidence does not replay to the TPM's PCR 7 with this solver's model"
+		if ev.BootLog.Reason != "" {
+			why = "the measured boot log in this evidence has PCR 7 events outside this solver's model (" + ev.BootLog.Reason + ")"
+		}
+		res.Warnings = append(res.Warnings, why+"; a sealed-digest result is not reliable")
 	}
 	for _, v := range archiveVariables {
 		res.ArchiveCounts[v] = len(arch.ByVar[v])
@@ -1512,14 +1525,15 @@ func Solve(opts SolveOptions) (*SolveResult, error) {
 	// --- fragment targets -------------------------------------------------------------
 	for _, variable := range []string{"KEK", "db", "dbx"} {
 		key := strings.ToLower(variable)
-		raw := ev.Vars[variable]
+		raw, have := ev.Vars[variable]
+		have = len(raw) > 0 || (have && variable == "dbx")
 		if text, ok := opts.Expected[key]; ok && strings.TrimSpace(text) != "" {
 			norm, ferr := NormaliseFragment(text)
 			if ferr != nil {
 				ts.errors = append(ts.errors, variable+" expected hash: "+ferr.Error())
 				continue
 			}
-			if len(raw) == 0 {
+			if !have {
 				ts.errors = append(ts.errors, variable+" expected hash given but the evidence has no "+variable+" variable")
 				continue
 			}
@@ -1542,7 +1556,7 @@ func Solve(opts SolveOptions) (*SolveResult, error) {
 				detail += ", observed " + ft.Observed
 			}
 			ts.summaries = append(ts.summaries, TargetSummary{Kind: "fragment", Variable: variable, Detail: detail, Value: norm})
-		} else if obs, ok := opts.Observed[key]; ok && strings.TrimSpace(obs) != "" && len(raw) > 0 {
+		} else if obs, ok := opts.Observed[key]; ok && strings.TrimSpace(obs) != "" && have {
 			onorm, oerr := NormaliseFragment(obs)
 			if oerr != nil {
 				ts.errors = append(ts.errors, variable+" observed hash: "+oerr.Error())
@@ -1648,6 +1662,11 @@ func Solve(opts SolveOptions) (*SolveResult, error) {
 	// coalesce newly appended SHA-256 dbx entries into the first existing
 	// SHA-256 signature list in place rather than appending a new list header.
 	_, _, canCoalesceDBX := findFirstSha256List(ev.Vars["dbx"])
+	if start, ok := ev.Vars["dbx"]; ok && len(start) == 0 {
+		// The first append creates the list that later ones can coalesce into.
+		canCoalesceDBX = true
+		res.Warnings = append(res.Warnings, "the collected PC has no dbx (absent or empty); the search starts from a zero-length dbx")
+	}
 
 	sealedStatus := func(m *Match) string {
 		if m.usesHypothesis() {
@@ -2387,7 +2406,8 @@ func buildFinalsForMatch(a *Archive, vars map[string][]byte, m *Match) (map[stri
 			finals[vname] = raw
 		}
 	}
-	if len(finals["PK"]) == 0 || len(finals["KEK"]) == 0 || len(finals["db"]) == 0 || len(finals["dbx"]) == 0 {
+	_, haveDBX := finals["dbx"]
+	if len(finals["PK"]) == 0 || len(finals["KEK"]) == 0 || len(finals["db"]) == 0 || !haveDBX {
 		return nil, false
 	}
 	return finals, true

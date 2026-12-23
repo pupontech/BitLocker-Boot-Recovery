@@ -18,7 +18,7 @@ import (
 
 // Version is the tool version. The default here must equal VERSION at the repo
 // root; release builds set it with -ldflags "-X main.Version=<VERSION>".
-var Version = "0.2.0"
+var Version = "0.2.1"
 
 func toolName() string { return "BitLocker Boot Recovery" }
 
@@ -282,6 +282,9 @@ func cmdCollect(args []string, kind string, bootLogs bool) int {
 	summary := fmt.Sprintf("%s; secureBoot=%s setupMode=%d", strings.Join(parts, " "), sb, info.SetupModeValue)
 	if info.Bitlocker != nil {
 		summary += fmt.Sprintf("; bitlocker volumes=%d tpmProtectors=%d withPolicy=%d", info.Bitlocker.Volumes, info.Bitlocker.TPMProtectors, info.Bitlocker.WithPolicy)
+		if info.Bitlocker.TPMLoad != "" {
+			summary += " tpmLoad(advisory)=" + info.Bitlocker.TPMLoad
+		}
 	}
 	if info.WinRE {
 		summary += "; winre"

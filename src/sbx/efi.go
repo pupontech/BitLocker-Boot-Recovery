@@ -201,6 +201,16 @@ func ParseDatabase(raw []byte) (*Database, error) {
 	return &Database{Raw: append([]byte(nil), raw...), Lists: lists}, nil
 }
 
+// parseStartDatabase is ParseDatabase for the bytes a search starts from. An
+// absent or empty dbx is a database with no lists (the first append creates
+// it); every other variable must parse.
+func parseStartDatabase(variable string, raw []byte) (*Database, error) {
+	if len(raw) == 0 && strings.EqualFold(variable, "dbx") {
+		return &Database{}, nil
+	}
+	return ParseDatabase(raw)
+}
+
 // Supported reports whether every list is a plain SHA-256 or X.509 list, the
 // two kinds this model knows how to extend.
 func (d *Database) Supported() error {

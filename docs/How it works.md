@@ -1,6 +1,6 @@
 # How it works
 
-This describes version 0.2.0 as the source in `src\sbx` implements it. For
+This describes version 0.2.1 as the source in `src\sbx` implements it. For
 instructions, use the [field guide](Field%20guide.md).
 
 ## The idea
@@ -229,6 +229,11 @@ if the state disagrees with other evidence. The disagreement appears only as a w
 
 ## The search
 
+Some firmware ships no `dbx`. When `collect.json` records `dbx` as absent or zero bytes
+long, the search starts from a zero-length `dbx`: its PCR 7 event carries no data, and the
+first append creates the variable. A `dbx` that could not be read is not treated this way,
+and `PK`, `KEK` and `db` are always required.
+
 Each state is one possible content of a variable. Each step appends one update, and
 states already visited are skipped.
 
@@ -328,13 +333,48 @@ cannot be undone by this tool. Going back means loading the factory Secure Boot 
 TBS (`tbs.dll`; `Tbsi_Get_TCG_Log_Ex` and `TPM2_PCR_Read` sent with
 `Tbsip_Submit_Command`). The log is saved as `boot\current.log` and replayed with the
 same PCR 7 model; `collect.json` records a `bootLog` object (model match/mismatch/unknown,
-the logged `dbx` event digest, the authority digests, and PCR 7/11 as read). If TBS does
+the reason for a mismatch, the logged `dbx` event digest, the authority digests, and PCR 7/11 as read). If TBS does
 not answer (common in some WinRE images) the bootLog is marked absent with a note and
-collect still succeeds. In `solve`, a model `mismatch` adds a warning, and the logged
+collect still succeeds.
+
+The log fits the model only if it has `SecureBoot`, `PK`, `KEK`, `db` and `dbx` once each
+in that order, a separator, and no other PCR 7 events except authority events. A log with
+no variable events at all is unknown. Anything else is a `mismatch`, and `reason` lists
+what was unexpected, for example `extra-variable=dbt`, `unexpected-event=0x80000007` or
+`missing-separator`.
+
+In `solve`, a model `mismatch` adds a warning, and the logged
 authority digests are added as one extra authority chain to the sealed search (a hint
 that never rules anything out). `verify` reads PCR 7 after the variables match: equal to
 the prediction is reported, a difference is a note (USB boot path or firmware model), not
-a failure. These TBS calls have run in VMware VMs only, not against a physical TPM.
+a failure. When it differs and the current log's authority events are not the ones in the
+plan, the note lists both and says to start "Windows Boot Manager". These TBS calls have
+run in VMware VMs only, not against a physical TPM.
+
+## The TPM load check
+
+A cleared or reset TPM, or a replaced system board, can no longer open the protector, and
+from the recovery screen that looks like any other PCR mismatch. For each TPM protector,
+`collect` sends three commands through TBS:
+
+1. `TPM2_ReadPublic` for the storage root key at `0x81000001`. The next step runs only if
+   that key has `noDA` set, so a wrong password cannot count towards lockout.
+2. `TPM2_Load` of the protector's `TPM2B_PRIVATE` and `TPM2B_PUBLIC` under it, with an
+   empty password.
+3. `TPM2_FlushContext` for the loaded object.
+
+Loading makes a temporary object. It does not unseal anything or change a PCR.
+
+| Result | Meaning |
+|---|---|
+| `loads` | This TPM accepted the protector's key |
+| `rejected` | `TPM_RC_INTEGRITY` on the private part (`0x1DF`): this TPM cannot load it |
+| `no-srk` | `TPM_RC_HANDLE` on the parent (`0x18B`): there is no key at `0x81000001` |
+| `unknown` | Any other answer, or no answer |
+
+The result is advisory and **has not been tested on a physical TPM, or on any other**. It
+assumes the protector's key was made under the key at `0x81000001`. `solve` warns when
+every checked protector is `rejected` or `no-srk`; nothing refuses to run because of it.
 
 ## Limits and trust
 

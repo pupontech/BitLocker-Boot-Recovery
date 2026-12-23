@@ -3,6 +3,43 @@
 The layout follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Versions
 follow [Semantic Versioning](https://semver.org/).
 
+## [0.2.1] - 2026-12-23
+
+Engine changes from a review of 0.2.0. Nothing in this release has run on a physical PC,
+and the TPM load check has not run on any TPM.
+
+### Added
+
+- Advisory TPM protector check: `collect` asks the TPM to load each TPM protector's sealed
+  key (`TPM2_Load` under the storage root key at 0x81000001, then `TPM2_FlushContext`) and
+  records `loads`, `rejected`, `no-srk` or `unknown` in `bitlocker.json`, `collect.log` and
+  `COLLECT_SUMMARY`. When every checked protector is `rejected` or `no-srk`, `solve` warns
+  first that only the 48-digit recovery key will unlock the drive. `apply` logs the result
+  and does not act on it. Untested on physical TPMs.
+- `verify`: when PCR 7 differs from the prediction and the current boot log shows other
+  boot authorities than the plan, the note lists both and says to start Windows from
+  "Windows Boot Manager".
+- A PC with no `dbx`, or an empty one, can be solved, built into a kit, applied and
+  verified, starting from a zero-length `dbx`. `PK`, `KEK` and `db` are still required.
+
+### Fixed
+
+- Boot log model: a log with extra PCR 7 events (a sixth variable such as `dbt`, an
+  `EV_EFI_ACTION`), no separator, or missing or repeated variables was reported as
+  `no-vars` and gave no warning. It is now `mismatch`, with the reason in `collect.json`
+  and in the `solve` warning.
+- CI runs on `release/**` branches, fails when `bin\sbx.exe` differs from a fresh build,
+  pins Go 1.26.12 and the actions by commit, and the release workflow builds the Hardware
+  Test Kit zip.
+- `Save-BootSnapshot.ps1` restricts the snapshot folder before writing any recovery key,
+  and writes nothing if that fails.
+- Hardware preflight: finds `sbx.exe` in repo and release layouts, tolerates omitted JSON
+  fields, redacts identifiers in the shareable report, restricts the private backup folder
+  and detects keys without English `manage-bde` text. Its launcher no longer loops on
+  elevation and works from paths with parentheses or apostrophes.
+- Documentation statements that were false for 0.2.0, and a clearer account of what is
+  still untested.
+
 ## [0.2.0] - 2026-12-22
 
 Implements workstreams W1-W4, W7-W9, W10 (documents) and W11 of docs\Improvement plan.md,
@@ -132,5 +169,6 @@ have never been run on real hardware.
 
 The README has the full list.
 
+[0.2.1]: https://github.com/pupontech/BitLocker-Boot-Recovery/compare/v0.2.0...v0.2.1
 [0.2.0]: https://github.com/pupontech/BitLocker-Boot-Recovery/compare/v0.1.0...v0.2.0
 [0.1.0]: https://github.com/pupontech/BitLocker-Boot-Recovery/releases/tag/v0.1.0

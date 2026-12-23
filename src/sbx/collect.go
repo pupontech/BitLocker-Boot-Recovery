@@ -119,6 +119,7 @@ type BitlockerSummary struct {
 	TPMProtectors int    `json:"tpmProtectors"`
 	WithPolicy    int    `json:"withSealedPolicy"`
 	Note          string `json:"note,omitempty"`
+	TPMLoad       string `json:"tpmLoad,omitempty"` // advisory TPM load check, counts by result
 }
 
 // BootLogsSummary lists the copied measured boot logs.
@@ -203,6 +204,9 @@ func SummariseVariable(name string, data []byte) *VarSummary {
 	s := &VarSummary{Present: true, Bytes: len(data), SHA256: sha256Hex(data)}
 	if d, err := EventDigestVar(name, data); err == nil {
 		s.EventSHA256 = hex.EncodeToString(d[:])
+	}
+	if name == "dbx" && len(data) == 0 {
+		return s // an empty dbx is a valid start state, not a parse error
 	}
 	if db, err := ParseDatabase(data); err != nil {
 		s.Error = err.Error()
@@ -349,11 +353,16 @@ func CollectEvidence(outDir, kind string, withBootLogs bool) (*CollectInfo, erro
 	// BitLocker metadata from the raw disks (read-only).
 	bl := collectScanBitlocker()
 	if bl != nil {
+		// Before bitlocker.json is written, so that it records the results.
+		tpmLoad := checkTPMProtectors(bl, dlog)
+		if tpmLoad != "" {
+			dlog.log("tpmLoad summary (advisory, untested on physical TPMs): %s", tpmLoad)
+		}
 		if werr := writeJSONAtomic(filepath.Join(outDir, "bitlocker.json"), bl); werr != nil {
 			info.Warnings = append(info.Warnings, "bitlocker.json: "+werr.Error())
 			dlog.log("bitlocker.json write error: %v", werr)
 		}
-		bs := &BitlockerSummary{Volumes: len(bl.Volumes), Note: bl.Note}
+		bs := &BitlockerSummary{Volumes: len(bl.Volumes), Note: bl.Note, TPMLoad: tpmLoad}
 		for _, v := range bl.Volumes {
 			for _, p := range v.Protectors {
 				if p.HasTPM {
@@ -544,6 +553,16 @@ func LoadEvidence(dir string) (*Evidence, error) {
 	for _, name := range secureBootVars {
 		if data, err := os.ReadFile(filepath.Join(dir, "export", name)); err == nil {
 			ev.Vars[name] = data
+		}
+	}
+	// Some firmware ships no dbx. In ev.Vars an empty dbx means "known to be
+	// absent or empty", a valid start state; that needs collect.json to say so.
+	// A dbx that could not be read has no entry there and stays missing. PK,
+	// KEK and db get no such treatment.
+	if len(ev.Vars["dbx"]) == 0 {
+		delete(ev.Vars, "dbx")
+		if sum := info.Variables["dbx"]; sum != nil && (!sum.Present || sum.Bytes == 0) {
+			ev.Vars["dbx"] = []byte{}
 		}
 	}
 	if blBody, rerr := os.ReadFile(filepath.Join(dir, "bitlocker.json")); rerr == nil {

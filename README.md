@@ -7,7 +7,7 @@
 > Never clear the TPM. For Dell and HP testing, start with the read-only preflight check
 > in `tests/hardware/` (or download the Hardware Test Kit zip from Releases).
 
-Version 0.2.0. Brought to you by Rubinit.net in conjunction with pupontech.com.
+Version 0.2.1. Brought to you by Rubinit.net in conjunction with pupontech.com.
 
 Status: no PC has been unlocked with this tool yet. Reading firmware variables in WinRE,
 writing `dbx` with `apply.cmd`, and unlocking BitLocker after a reboot have passed in
@@ -24,8 +24,9 @@ because the TPM hashes those Secure Boot lists into PCR 7 on every boot. Once th
 revert to factory defaults, that hash changes, so the TPM refuses to release the key and
 Windows stops at the blue BitLocker recovery screen.
 
-This tool does not crack BitLocker, bypass encryption, touch the TPM, or write to your
-encrypted Windows drive. It figures out which official Microsoft-signed Secure Boot
+This tool does not crack BitLocker, bypass encryption, write to or clear the TPM, or
+write to your encrypted Windows drive. `collect` does ask the TPM one question, described
+under "Under the hood". It figures out which official Microsoft-signed Secure Boot
 updates were on the PC before the reset, then applies those exact Microsoft files back
 to the firmware in the same order. Once the firmware lists match what they were before,
 the TPM sees the PCR 7 value it expects on the next boot and unlocks Windows on its own.
@@ -161,11 +162,26 @@ firmware append is read back right away and checked byte for byte against the ex
 result. See [docs/How it works.md](docs/How%20it%20works.md) for the PCR 7 model and
 parser details.
 
+Three checks tell you about causes that restoring variables will not fix:
+
+- **TPM load check (advisory, untested on physical TPMs).** `collect` asks the TPM to load
+  the protector's sealed key and then releases it. Nothing is unsealed or written. If the
+  TPM refuses (`rejected` or `no-srk`), for example after a TPM clear or a board
+  replacement, `solve` says first that only the 48-digit recovery key will work. Nothing
+  is blocked on this result.
+- **Boot authority note.** If `verify` sees a different PCR 7 because another certificate
+  verified this boot, it says which, and to start "Windows Boot Manager".
+- **Boot log mismatch reasons.** If the firmware measures something the PCR 7 model lacks,
+  such as `dbt`, the warning names it.
+
+A PC whose firmware ships no `dbx` is handled from a zero-length `dbx`. That path is
+covered by tests with an in-memory firmware only.
+
 ## Testing status
 
 Real physical hardware validation in [docs/Validation.md](docs/Validation.md) hasn't been
 executed yet, and `tbs.dll` live TCG boot logs / `TPM2_PCR_Read` haven't run against a
-physical TPM.
+physical TPM. The `TPM2_Load` check added in 0.2.1 has not run against any TPM.
 
 What passes today:
 
@@ -204,7 +220,8 @@ What passes today:
     SMBIOS refusal across all 3 VMs), H4c (2023-signed step refused against 2011-only
     KEK), and H4d (forced bad-signature write in WinRE refused by firmware with
     `NTSTATUS 0xC0000022`, settling defect 7).
-- `go test ./...` passes all 100 Go tests and 10 fuzz targets covering evidence types,
+- `go test ./...` passes 113 Go tests (two of them skip when the local update archive is
+  not built) and the seed inputs of 11 fuzz targets, covering evidence types,
   EDK2 trailing and in-place SHA-256 ESL coalescing layouts, diagnostic logging
   (`collect.log`, `solve.log`, `apply.log`, `verify.log`), archive shapes, golden outputs
   (`solve.json`, `plan.json`, `order.txt`), an in-memory apply/verify firmware store,
@@ -221,7 +238,7 @@ What passes today:
   the machine's actual history returned `hypothesis` because it needed a 33-entry
   2022-08-12 update absent from the archive, so no kit was built.
 
-## Known limits in 0.2.0
+## Known limits in 0.2.1
 
 - Some `dbx` updates shipped only inside Windows cumulative updates aren't in the public
   `fwupd` mirror. Known historical `dbxupdate.bin` versions are named by size only (14

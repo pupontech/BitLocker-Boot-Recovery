@@ -1,12 +1,12 @@
 # Field guide
 
-The full runbook for version 0.2.0. For a shorter version, open
+The full runbook for version 0.2.1. For a shorter version, open
 [How to use](How%20to%20use.html).
 
 **This procedure has never been completed on a real locked PC.** Reading firmware
 variables in WinRE, writing `dbx` with `apply.cmd` and the final BitLocker unlock are all
 untested on hardware. Tell the client that before you start. Read the
-[limits](../README.md#known-limits-in-020) as well.
+[limits](../README.md#known-limits-in-021) as well.
 
 Contents:
 [Safety](#safety-rules) |
@@ -194,6 +194,13 @@ Read the `COLLECT_SUMMARY` line:
 | `tpmProtectors=` | 1 or more |
 | `withPolicy=` | 1 or more; this is the sealed digest |
 
+The line can also show `tpmLoad(advisory)=`. `loads=1` means this TPM still accepts the
+protector's key. `rejected` or `no-srk` means it does not: the TPM was probably cleared or
+reset, or the board replaced, and only the 48-digit recovery key will unlock the drive.
+Check for the key again before you spend time on a kit. `unknown`, or no `tpmLoad` at all,
+tells you nothing. This check has not been tried on a physical TPM, so it never blocks a
+step.
+
 If `withPolicy=0`, photograph the BitLocker recovery screen and any diagnostic details it
 offers. You will need the expected and observed hashes.
 
@@ -354,6 +361,11 @@ media to run `verify.cmd`, or skip it and start Windows.
 `apply.cmd` can be run again after an interruption. It works out which step the firmware
 is at and carries on. Its log is `apply.log` in the kit folder.
 
+If `verify.cmd` adds that this boot used a different boot authority, the USB or a fallback
+loader started the PC. When you start Windows, pick *Windows Boot Manager* in the firmware
+boot menu. A BIOS reset can remove that entry, and `\EFI\Boot\bootx64.efi` can be signed
+by another certificate.
+
 `VERIFIED` means the variables are right and Secure Boot is on. If it says the Secure Boot
 state could not be read, check it in firmware setup. Neither message proves that BitLocker
 will unlock.
@@ -415,6 +427,9 @@ If the PC already has factory keys and Secure Boot on, leave it alone.
 | `volumes=0`, "raw disk access unavailable" | Not elevated, or no physical disk could be opened at all | Run from the WinRE prompt (the SYSTEM prompt has raw disk access) |
 | `volumes=0` with no note | WinRE cannot see the disk, or it is not BitLocker | Run `list disk` in diskpart; the setup USB may need a storage driver (Intel RST/VMD) |
 | `tpmProtectors=0` | The drive has no TPM protector | This method cannot help |
+| "THE TPM DOES NOT RECOGNISE THIS PROTECTOR" | The advisory load check failed: TPM cleared or reset, or another board | Find the 48-digit recovery key. The check is untested on physical TPMs, so a kit is still built |
+| "PCR 7 events outside this solver's model" | The firmware measured something the model lacks; the reason is in brackets | A sealed-digest result is not reliable on this PC |
+| "the collected PC has no dbx" | The firmware holds no `dbx`, or an empty one | Nothing to do; the search starts from a zero-length `dbx` |
 | `withPolicy=0` | The protector could not be parsed | Check `error` in `bitlocker.json`; use the screen hashes |
 | "only PCR 7 and PCR 7+11 are supported" | The key is sealed to other PCRs | This tool cannot solve it |
 | "observed dbx hash ... does not match" | A typing mistake, swapped hashes, or `dbx` changed since the screen was photographed | Check the digits and which is expected; collect again if needed |
@@ -433,7 +448,7 @@ If the PC already has factory keys and Secure Boot on, leave it alone.
 | "signature not checkable" warning | A step uses a SHA-1/MD5 digest, a fake test signature, or the KEK could not be read | The structure is checked and firmware still verifies the signature. Investigate before writing |
 | "kit-check refused this kit" / "kit-check FAILED" | A step is signed for another variable, broken, or signed for attributes other than 0x67 | Rebuild the kit from a fresh analysis. Do not copy or apply it |
 | "this kit was built for another PC" | The PC's SMBIOS UUID/serial differs from `plan.json` | Use the kit built for this PC. `--force-machine` skips only this check |
-| "TPM protector ... is no longer on this PC's disks" | The protector was re-sealed or replaced, so the sealed digest is gone. This check does not detect a TPM clear | Stop; this route no longer applies. Use the 48-digit recovery key |
+| "TPM protector ... is no longer on this PC's disks" | The protector was re-sealed or replaced, so the sealed digest is gone. This check does not detect a TPM clear; see the `tpmLoad` result | Stop; this route no longer applies. Use the 48-digit recovery key |
 | "PARTIAL" prompt at apply | A kit from a 32-bit screen-fragment match | Type `PARTIAL` only if you accept that a 32-bit match is a lead, not proof; otherwise stop and obtain the sealed digest or a snapshot |
 | `no_match` without a limit warning | An update is missing, Secure Boot was off, or something else changed | Check `secureBoot=on`, then [find missing updates](#finding-a-missing-update) |
 | `hypothesis` | The PC installed an older, shorter file | [Find that file](#finding-a-missing-update) |
