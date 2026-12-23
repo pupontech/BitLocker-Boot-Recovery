@@ -77,7 +77,7 @@ missing signed file. Then add that file to this tool's archive.
 - It does not verify CMS signatures itself. It reads which KEK certificate signed an update,
   so it can leave out files a PC would reject, but that is not verification. Files from `fwupd/dbx-firmware` are trusted by
   pinned SHA-256; files from Windows or an operator folder are trusted by provenance.
-- It has the [limits](../README.md#limits-in-010) listed in the README.
+- It has the [limits](../README.md#known-limits-in-020) listed in the README.
 
 ## Sources of updates and history
 

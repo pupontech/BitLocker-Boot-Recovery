@@ -75,6 +75,22 @@ The locked PC must be x64 UEFI with Secure Boot enabled and factory keys loaded 
 Setup Mode), with the drive still in its original hardware, the TPM intact, and a
 BitLocker TPM protector bound to PCR 7 or PCRs 7 and 11.
 
+## When to use this, and when not
+
+Use it only when all of these hold:
+
+- The 48-digit recovery key cannot be found anywhere.
+- The recovery screen says the Secure Boot policy changed, and this started after a BIOS
+  update, a BIOS flash or a reset of the Secure Boot keys.
+- The TPM was not cleared and the system board is the original one.
+- Secure Boot is on with factory keys.
+- `collect` shows `withPolicy` of 1 or more, and the TPM protector uses PCR 7, or 7 and 11.
+- The result is `exact` from the sealed digest and the dry run passes.
+
+Do not use it if you have the key, if the TPM or board was changed, or if a firmware
+setting is the likely cause. The full list is in the
+[field guide](docs/Field%20guide.md#when-to-use-this-and-when-not).
+
 ## Quick start
 
 Launch `Run-BitLockerBootRecoveryGui.bat` on the bench PC; it asks for administrator
@@ -156,13 +172,15 @@ What passes today:
 - VM validation (2026-12-22, VMware Workstation 17.6.2, 3 VMs, Windows 11 Pro 26H2 build
   `26100.9457`, UEFI `VMW201.00V.24006586`, vTPM 2.0), saved in
   [docs/validation/2026-12-22-vmware-workstation/](docs/validation/2026-12-22-vmware-workstation/notes.md)
-  (VM result only; does not count as real hardware):
+  (VM result only; does not count as real hardware). All three VMs run the same VMware
+  UEFI firmware build, so this is one firmware implementation tested three times, not
+  three vendors. VM 2 only shows the host's SMBIOS strings.
   - Baseline discovery: Loop 1 (`db` 1-step) passed H1-H3, H4a-H4d, H5, and H6; Loop 2
     (`dbx` 2-step) showed that VMware's UEFI coalesces appended `EFI_CERT_SHA256_GUID`
     `dbx` entries into existing `list 0` (`24,840 B`) instead of appending trailing
     `EFI_SIGNATURE_LIST` headers (`24,896 B`).
   - Post-fix multi-VM pass (`appendMode: "coalesce"` and full diagnostic logging) passed
-    H1-H7 across 3 distinct VMs:
+    H1-H7 across the 3 VMs:
     - VM 1 (`VMware, Inc.` / `VMware20,1`, UUID `99A14D56-...`): 3-step `db` + 2x `dbx`
       lockout solved from the sealed PCR digest alone (no snapshot), applied in WinRE
       (`NTSTATUS 0x00000000`, exact read-back SHA-256), verified (`PCR 7 equals the
@@ -177,6 +195,11 @@ What passes today:
       coalesced steps) from the sealed digest alone, unlocking Windows without the key.
     - VM 3 (distinct UUID `06DB4D56-...`, no TPM): logged clean no-TPM WinRE `collect`
       (`0x8028400F`) and refused VM 1's kit (`exit 2`, zero writes).
+  - Every live multi-step `dbx` write so far used the `coalesce` append mode. The EDK2
+    trailing-list `dbx` append has not been written on live firmware yet. Only a single
+    `db` append matched that layout live, plus the read-only OptiPlex 3070 rebuild below.
+  - The QEMU/OVMF/swtpm rig that [docs/Validation.md](docs/Validation.md) recommends has
+    not been run.
   - Negative checks passed: H4a (swapped step refused by `kit-check`), H4b (cross-machine
     SMBIOS refusal across all 3 VMs), H4c (2023-signed step refused against 2011-only
     KEK), and H4d (forced bad-signature write in WinRE refused by firmware with

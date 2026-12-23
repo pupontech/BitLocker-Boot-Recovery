@@ -6,10 +6,11 @@ The full runbook for version 0.2.0. For a shorter version, open
 **This procedure has never been completed on a real locked PC.** Reading firmware
 variables in WinRE, writing `dbx` with `apply.cmd` and the final BitLocker unlock are all
 untested on hardware. Tell the client that before you start. Read the
-[limits](../README.md#limits-in-010) as well.
+[limits](../README.md#known-limits-in-020) as well.
 
 Contents:
 [Safety](#safety-rules) |
+[When to use](#when-to-use-this-and-when-not) |
 [Preparation](#1-prepare-the-bench-pc) |
 [Snapshots](#2-save-snapshots-of-healthy-pcs) |
 [Collect](#3-collect-evidence-from-the-locked-pc) |
@@ -34,11 +35,47 @@ Contents:
   evidence.
 - **Treat a snapshot like a password.** It has the recovery key in plain text.
 
+## When to use this, and when not
+
+### Use it only when all of these hold
+
+- The 48-digit recovery key cannot be found anywhere.
+- The recovery screen says the Secure Boot policy changed, and this started after a BIOS
+  update, a BIOS flash or a reset of the Secure Boot keys.
+- The TPM was not cleared and the system board is the original one.
+- Secure Boot is on with factory keys.
+- `collect` shows a TPM protector with its policy (`withPolicy` 1 or more), and
+  `bitlocker.json` shows that it uses PCR 7, or PCRs 7 and 11.
+- The result is `exact` from the sealed digest, and the
+  [dry run](#run-it-on-the-locked-pc) passes.
+
+### Do not use it when
+
+- **You have the recovery key.** Type it in. Windows reseals.
+- **The TPM was cleared or reset, or the board was replaced.** This includes a firmware
+  TPM (AMD fTPM, Intel PTT) that was reset during a BIOS flash. The key is gone, and the
+  tool cannot detect this yet.
+- **The protector is sealed to other PCRs**, such as 0, 2, 4 or 11 without 7, or there is
+  no TPM protector.
+- **A firmware setting may be the cause.** Check these and put the setting back instead:
+  Secure Boot turned off, the *Microsoft 3rd Party UEFI CA* allow toggle, pre-boot DMA,
+  Thunderbolt or VT-d protection settings, and a different boot entry or third-party boot
+  loader.
+- **The firmware update added or reordered `db` or `KEK` entries.** The tool can only
+  append.
+- **The result is `hypothesis`, `ambiguous` or `no_match`.** Treat `partial` as a last
+  resort.
+- **The PC is ARM64 or uses custom Secure Boot keys.** A PC in Setup Mode needs its
+  factory keys loaded first; see [Setup Mode](#setup-mode-and-factory-keys).
+- **It is a client's only machine and that model has not been tested.** Appends cannot be
+  undone short of reloading the factory keys.
+
 ## 1. Prepare the bench PC
 
 You need Windows 10 or 11 x64, administrator rights, internet access for the archive and
-a removable USB drive or SD card. The tool refuses drives that Windows reports as fixed,
-which includes some external SSDs.
+a removable USB drive or SD card. Large USB flash drives and USB SSDs that Windows
+reports as fixed are accepted when the disk is on the USB bus. The system drive and
+internal disks are refused.
 
 ### Build the update archive
 
@@ -139,9 +176,10 @@ Use only `list volume` in diskpart. Then run the collector with the USB drive's 
 It reads the Secure Boot variables and the BitLocker metadata, and writes a folder such
 as:
 
-    D:\BitLockerBootRecovery\evidence-DESKTOP-1234-20261222-153000
+    D:\BitLockerBootRecovery\evidence-<product>-<serial>-<yyyyMMdd-HHmmss>
 
-WinRE has its own computer name, so the folder may not carry the PC's real name. Write
+The product name and serial number come from the PC's SMBIOS. If either is missing, the
+folder uses the computer name instead, which in WinRE is not the PC's real name. Write
 down which PC it came from.
 
 ### Check the summary before you leave
@@ -201,7 +239,7 @@ What to enter in common cases:
 Searching for the sealed digest is the slowest kind of search. The console prints a line
 like this every 200 states, so you can tell it is still working:
 
-    Searching the sealed PCR digest: 1200 states explored...
+    Searching the sealed PCR digest: N states explored (tier T, R/s, eta Ss)...
 
 On the test PC with the full archive it took roughly 4 to 10 ms per state. At 10 ms, the
 default 50,000 states take about 8 minutes and 250,000 take about 42 minutes. The limit
@@ -231,11 +269,12 @@ Only `exact` and `partial` can produce a kit. The build is still refused if ther
 nothing to write or if a file's signer is not in the PC's `KEK`. Both are covered in
 [Troubleshooting](#troubleshooting).
 
-In the report, the *Date* column is the release date from the file name. A file with no
-date in its name shows 2024-12-31, which is only a placeholder for sorting.
+In the report, the *Date* column is the release date from the file name. It is empty for
+a file with no date in its name.
 
-KEK update files are not gathered by the archive builder. If you add signed KEK update
-files to `archive\kek` yourself, a solution that uses one lists the KEK step in the kit
+The archive builder does not download KEK update files. It takes them from the Windows
+`SecureBootUpdates` and `WinSxS` folders it scans, from `--from-dir` and from
+`scripts\Import-UpdatePackage.ps1`. A solution that uses one lists the KEK step in the kit
 and in `report.html` like any other variable.
 
 ### If you gave a snapshot
@@ -306,6 +345,11 @@ is checked first.
        D:\BitLockerRecoveryKit\verify.cmd
 
 7. When it prints `VERIFIED`, remove the USB drive and start Windows.
+
+If the restored `dbx` revokes the certificate that signed an older Windows setup USB's
+boot manager, Secure Boot may refuse that USB after `apply`. This has not been seen in
+testing. It does not mean the apply failed. Use the PC's own WinRE or current install
+media to run `verify.cmd`, or skip it and start Windows.
 
 `apply.cmd` can be run again after an interruption. It works out which step the firmware
 is at and carries on. Its log is `apply.log` in the kit folder.
@@ -389,7 +433,7 @@ If the PC already has factory keys and Secure Boot on, leave it alone.
 | "signature not checkable" warning | A step uses a SHA-1/MD5 digest, a fake test signature, or the KEK could not be read | The structure is checked and firmware still verifies the signature. Investigate before writing |
 | "kit-check refused this kit" / "kit-check FAILED" | A step is signed for another variable, broken, or signed for attributes other than 0x67 | Rebuild the kit from a fresh analysis. Do not copy or apply it |
 | "this kit was built for another PC" | The PC's SMBIOS UUID/serial differs from `plan.json` | Use the kit built for this PC. `--force-machine` skips only this check |
-| "TPM protector ... is no longer on this PC's disks" | The TPM was cleared or the protector re-sealed; the sealed digest is gone | Stop; this route no longer applies. Use the 48-digit recovery key |
+| "TPM protector ... is no longer on this PC's disks" | The protector was re-sealed or replaced, so the sealed digest is gone. This check does not detect a TPM clear | Stop; this route no longer applies. Use the 48-digit recovery key |
 | "PARTIAL" prompt at apply | A kit from a 32-bit screen-fragment match | Type `PARTIAL` only if you accept that a 32-bit match is a lead, not proof; otherwise stop and obtain the sealed digest or a snapshot |
 | `no_match` without a limit warning | An update is missing, Secure Boot was off, or something else changed | Check `secureBoot=on`, then [find missing updates](#finding-a-missing-update) |
 | `hypothesis` | The PC installed an older, shorter file | [Find that file](#finding-a-missing-update) |
@@ -407,7 +451,16 @@ If the PC already has factory keys and Secure Boot on, leave it alone.
 ### BitLocker still asks for the key
 
 First check that Secure Boot is on and that Windows is booting from its own disk with the
-USB drive removed. Then look at the evidence behind the kit:
+USB drive removed.
+
+Then check the boot path. In VM testing, with every variable correct, booting
+`\EFI\Boot\bootx64.efi` instead of the NVRAM *Windows Boot Manager* entry
+(`\EFI\Microsoft\Boot\bootmgfw.efi`) gave a different authority event and a different
+PCR 7. A BIOS reset can remove that boot entry. Pick *Windows Boot Manager* in the
+firmware boot menu. `order.txt` in the kit has a line `Boot authority db entries used in
+the prediction`; compare it with what the PC is booting.
+
+Then look at the evidence behind the kit:
 
 - **`partial` from 8 screen digits:** the match may have been a coincidence. Collect again
   and try for the sealed digest.
@@ -441,18 +494,20 @@ Places to look:
    its history.
 4. **The PC maker's** BIOS or Secure Boot update packages.
 
-Put the files in one folder and keep `dbx` or `db` in each name, because the name decides
-where the file goes. If you know the release date, add it as `YYYYMMDD` so the search tries
-the file in the right order. Then run this from the tool's folder:
+Put the files in one folder. The tool files each one under the variable its signature
+names. The file name is used only when the signature does not settle it, so keep `dbx`,
+`db` or `kek` in the name. If you know the release date, add it as `YYYYMMDD` so the search
+tries the file in the right order. Then run this from the tool's folder:
 
     bin\sbx.exe archive refresh --out archive --from-dir C:\Cases\extra-updates
 
 Check that the file appears in `archive\manifest.json`, then analyze again. The window has
 no field for an extra folder.
 
-Add only update files from a source you trust: the tool checks the structure of a file
-but not its signature (the 18 pinned files from `fwupd/dbx-firmware` are checked against
-their SHA-256).
+The refresh checks each file's Auth2 signature and skips a file that does not verify. A
+signature it cannot check is kept with a warning. Whether the signer chains to the PC's
+`KEK` (or `PK`, for a `KEK` update) is checked against the evidence later. Add only update
+files from a source you trust.
 
 ### When the signer is not in the KEK
 
@@ -473,10 +528,10 @@ If you need one of the skipped updates:
 1. **Look for the same update signed by the other certificate.** Microsoft published some
    updates both ways. Add the file with `--from-dir` as above. The archive keeps both
    copies and the solver picks the one this PC can use.
-2. **If the PC had the 2023 certificate before the reset, put it back first.** That takes
-   a `KEK` update signed for that PC's platform key, usually from the PC maker or
-   Microsoft. Then collect evidence again and analyze the new folder. The solver goes by
-   the `KEK` in the evidence, so one kit cannot add the certificate and then use it.
+2. **If the PC had the 2023 certificate before the reset, put it back.** That takes a
+   `KEK` update signed for that PC's platform key, usually from the PC maker or
+   Microsoft. Add it with `--from-dir` and analyze again. A solution can hold the `KEK`
+   update and the `db` or `dbx` updates it makes acceptable. The kit applies `KEK` first.
 
 **Do not add a KEK certificate the PC did not have before.** `KEK` is part of PCR 7, so an
 extra certificate stops the TPM from matching. Only loading the factory keys removes it.
@@ -527,7 +582,8 @@ Run these from the tool's folder. `bin\sbx.exe help` prints the full list.
 | `apply` | **Firmware**, plus `apply.log` in the kit. With `--dry-run`, only the log |
 | `vars`, `collect`, `snapshot`, `archive`, `solve`, `kit` | Their output folder |
 | `bitlocker` | The `--out` file, if given |
-| `verify`, `version` | Nothing |
+| `verify` | `verify.log` in the kit |
+| `version` | Nothing |
 
 `sbx snapshot` does not save recovery keys or restrict the folder. The window's snapshot
 mode does both, so use that (and it can copy the snapshot to a USB drive or share with
@@ -570,10 +626,8 @@ are still tried.
 
 ### Rebuild sbx.exe
 
-Requires Go 1.26 or later.
-
-    cd src\sbx
-    go build -trimpath -ldflags "-s -w" -o ..\..\bin\sbx.exe .
+Use Go 1.26.12 and the exact commands in [CONTRIBUTING.md](../CONTRIBUTING.md#rebuild-binsbxexe).
+CI fails if the committed binary differs from a fresh build.
 
 Prepare the recovery USB again afterwards, because it has its own copy.
 

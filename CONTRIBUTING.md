@@ -45,9 +45,13 @@ PC you care about.
 The engine is committed as a binary, because technicians run the tool from a plain
 folder. Rebuild it after any change to `src\sbx`, from that folder:
 
+    $env:CGO_ENABLED = '0'; $env:GOOS = 'windows'; $env:GOARCH = 'amd64'; $env:GOAMD64 = 'v1'
     $v = (Get-Content -LiteralPath ..\..\VERSION -Raw).Trim()
     go build -trimpath -buildvcs=false -ldflags "-s -w -X main.Version=$v" -o ..\..\bin\sbx.exe .
     ..\..\bin\sbx.exe version
+
+Use Go 1.26.12 exactly (the `GO_VERSION` in `.github\workflows\ci.yml`). CI rebuilds the
+engine with these settings and fails if the SHA-256 differs from the committed binary.
 
 `-X main.Version` sets the version from the `VERSION` file. Without it the build reports
 the default in `src\sbx\main.go`, which must also equal `VERSION`. The version printed

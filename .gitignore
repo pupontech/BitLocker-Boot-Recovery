@@ -9,3 +9,5 @@ archive/.cache.json
 *.log
 dist/
 tests/_work/
+# The hardware preflight writes BitLocker recovery keys here
+hardware-test-results/

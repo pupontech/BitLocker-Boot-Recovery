@@ -2,7 +2,7 @@ name: CI
 
 on:
   push:
-    branches: [main]
+    branches: [main, 'release/**']
   pull_request:
   workflow_dispatch:
   workflow_call:
@@ -11,8 +11,9 @@ permissions:
   contents: read
 
 env:
-  # The toolchain bin\sbx.exe was built with. Keep the two in step.
-  GO_VERSION: '1.27.x'
+  # The exact toolchain bin\sbx.exe was built with; the build step compares
+  # hashes. Change this only together with a rebuilt bin\sbx.exe.
+  GO_VERSION: '1.26.12'
 
 jobs:
   engine:
@@ -20,9 +21,9 @@ jobs:
     runs-on: windows-latest
     timeout-minutes: 45
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
 
-      - uses: actions/setup-go@v5
+      - uses: actions/setup-go@40f1582b2485089dde7abd97c1529aa768e1baff # v5
         with:
           go-version: ${{ env.GO_VERSION }}
           cache-dependency-path: src/sbx/go.sum
@@ -65,6 +66,12 @@ jobs:
           if (-not (Test-Path -LiteralPath $committed -PathType Leaf)) { throw 'bin\sbx.exe is missing' }
 
           $fresh = Join-Path $env:RUNNER_TEMP 'sbx.exe'
+          # The same target settings as the committed build. The runner has gcc, so
+          # CGO_ENABLED would otherwise default to 1 and change the binary.
+          $env:CGO_ENABLED = '0'
+          $env:GOOS = 'windows'
+          $env:GOARCH = 'amd64'
+          $env:GOAMD64 = 'v1'
           Push-Location src\sbx
           go build -trimpath -buildvcs=false -ldflags "-s -w -X main.Version=$want" -o $fresh .
           $rc = $LASTEXITCODE
@@ -80,12 +87,13 @@ jobs:
             Write-Host "$exe : $text"
           }
 
-          # A different hash is a warning only: it depends on the exact Go patch
-          # release and on the flags used for the committed build.
+          # The committed binary must be exactly what these sources build with
+          # GO_VERSION and the flags above.
           $a = (Get-FileHash -LiteralPath $committed -Algorithm SHA256).Hash
           $b = (Get-FileHash -LiteralPath $fresh -Algorithm SHA256).Hash
           if ($a -ne $b) {
-            Write-Host "::warning::bin\sbx.exe ($a) differs from a fresh build ($b). Rebuild it if src\sbx changed."
+            Write-Host "::error::bin\sbx.exe ($a) differs from a fresh build ($b). Rebuild bin\sbx.exe with Go $env:GO_VERSION (see CONTRIBUTING.md) and commit it."
+            exit 1
           }
 
   scripts:
@@ -93,7 +101,7 @@ jobs:
     runs-on: windows-latest
     timeout-minutes: 30
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
 
       - name: ASCII check
         shell: powershell

@@ -4,6 +4,8 @@ BitLocker Boot Recovery - recovery USB
 This drive holds the evidence collector (sbx.exe + collect.cmd). It boots
 nothing; you open a command prompt on the locked PC instead.
 
+sbx.exe is x64 only. It will not start in ARM64 WinRE.
+
 ON THE LOCKED PC
   1. Get to a command prompt WITHOUT starting Windows:
        - At the BitLocker recovery screen, choose Esc for the UEFI boot menu,
@@ -14,7 +16,8 @@ ON THE LOCKED PC
          offers it.
   2. In the command prompt, run (use this drive's letter):
          D:\BitLockerBootRecovery\collect.cmd
-     The evidence folder evidence-<PC>-<date> is written to this drive.
+     The evidence folder evidence-<product>-<serial>-<time> is written to
+     this drive.
   3. Unplug the drive and take it to the bench PC.
 
 WHAT IT COLLECTS
