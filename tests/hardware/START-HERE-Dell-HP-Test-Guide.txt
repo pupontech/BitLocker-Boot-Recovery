@@ -36,7 +36,8 @@ It writes NOTHING to BIOS, TPM, or disks.
    PCRs like 0,2,4,7,11):
    - Do NOT reset the BIOS.
    - Send back the folder `hardware-test-results\<PC>\SHAREABLE-REPORT\`
-     (it contains ZERO recovery keys).
+     (it contains ZERO recovery keys, and the serial number, UUID, computer
+     name and BitLocker IDs are redacted).
 5. If BitLocker is not enabled yet on your spare test PC:
    - Run Windows Update first so the PC has real db / dbx updates applied
      (check Event Viewer -> System -> TPM-WMI events 1034 / 1036, or confirm
@@ -67,6 +68,8 @@ STEP 2 -- COPY PRIVATE BACKUP OFF THE TEST PC!
 From Phase A, copy the ENTIRE folder:
     hardware-test-results\<Vendor>-<Model>-<Time>\PRIVATE-BACKUP-DO-NOT-SHARE\
 to your bench PC (or another USB drive).
+Only Administrators can open this folder: in File Explorer approve the
+permission prompt, or copy it from an Administrator Command Prompt.
 Confirm `recovery-key-BACKUP-DO-NOT-SHARE.txt` has the 48-digit recovery key
 and verify its Key ID!
 
@@ -176,7 +179,9 @@ STEP 7 -- UNPLUG USB & BOOT WINDOWS TWICE (THE MOMENT OF TRUTH!)
 ===============================================================================
 Every step writes a full diagnostic log automatically:
   - Phase A:  `hardware-test-results\<PC>\SHAREABLE-REPORT\hardware-test-report.txt`
-              `hardware-test-results\<PC>\SHAREABLE-REPORT\collect.log`
+              `hardware-test-results\<PC>\SHAREABLE-REPORT\collect.json` and
+              `bitlocker.json` (redacted copies). The unredacted `collect.log`
+              and boot logs stay in `PRIVATE-BACKUP-DO-NOT-SHARE\snapshot\`.
   - WinRE:    `evidence-...\collect.log` and `collect.json`
   - Bench PC: `solve.log`, `case\solve.log`, `case\solve.json`, `report.html`
   - Kit USB:  `apply.log`, `verify.log`, `plan.json`

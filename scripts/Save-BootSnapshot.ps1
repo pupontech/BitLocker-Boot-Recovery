@@ -28,6 +28,34 @@ $ok = $true
 $warnings = @()
 $items = @()
 
+# SYSTEM and local Administrators only. Returns $false when icacls fails.
+function Set-AdminOnlyAcl {
+    param([string]$Path)
+    try {
+        $icacls = Join-Path $env:SystemRoot 'System32\icacls.exe'
+        $null = & $icacls $Path /inheritance:r /grant:r '*S-1-5-18:(OI)(CI)F' '*S-1-5-32-544:(OI)(CI)F' 2>&1
+        return ($LASTEXITCODE -eq 0)
+    } catch { return $false }
+}
+
+# $false for a UNC path or a mapped network drive (or a drive that cannot be checked).
+function Test-LocalFolder {
+    param([string]$Path)
+    if ($Path.StartsWith('\\')) { return $false }
+    try {
+        $type = [string](New-Object System.IO.DriveInfo([IO.Path]::GetPathRoot($Path))).DriveType
+        return (@('Fixed', 'Removable', 'Ram') -contains $type)
+    } catch { return $false }
+}
+
+# The folder will hold recovery keys: restrict it before anything is written into it.
+if (-not (Set-AdminOnlyAcl $snapDir)) {
+    $msg = 'Could not restrict the permissions of ' + $snapDir + ' (icacls failed), so no snapshot or recovery key was written.'
+    Write-Host ('ERROR: ' + $msg)
+    Write-SbxResult -OutDir $OutDir -Ok $false -Summary $msg
+    exit 1
+}
+
 Write-Host ('Saving the Secure Boot and BitLocker snapshot to ' + $snapDir)
 $snap = Invoke-Sbx -Arguments @('snapshot', '--out', $snapDir) -LogPath (Join-Path $OutDir 'snapshot.log')
 $info = Read-SbxJsonFile (Join-Path $snapDir 'collect.json')
@@ -82,16 +110,6 @@ if ($keys.Count -gt 0) {
     [IO.File]::WriteAllText((Join-Path $snapDir 'recovery-keys.txt'), "No 48-digit BitLocker recovery password was found on this PC (BitLocker may be off or use another protector type).`r`n", (New-Object System.Text.UTF8Encoding($false)))
 }
 
-# Restrict the snapshot folder to SYSTEM and local Administrators: it holds recovery keys.
-try {
-    $icacls = Join-Path $env:SystemRoot 'System32\icacls.exe'
-    $null = & $icacls $snapDir /inheritance:r /grant:r '*S-1-5-18:(OI)(CI)F' '*S-1-5-32-544:(OI)(CI)F' 2>&1
-    $aclApplied = ($LASTEXITCODE -eq 0)
-} catch { $aclApplied = $false }
-if (-not $aclApplied) {
-    $warnings += 'Could not restrict the snapshot folder permissions; keep the folder somewhere safe yourself.'
-}
-
 # --- optional second copy (USB drive or share) ------------------------------------------
 $copyDest = ''
 $copyError = ''
@@ -115,6 +133,13 @@ if ($CopyTo) {
         }
         Write-Host ('Copying the snapshot to ' + $copyDest)
         $null = New-Item -ItemType Directory -Path $copyDest -Force -ErrorAction Stop
+        # Best effort: the copy holds the recovery keys too. Only a local folder (not a
+        # drive root) is restricted; on a share the ACL could lock the technician out.
+        $copyRestricted = $false
+        if ($copyDest -notmatch '^[A-Za-z]:\\?$' -and (Test-LocalFolder $copyDest)) { $copyRestricted = Set-AdminOnlyAcl $copyDest }
+        if (-not $copyRestricted) {
+            Write-Host 'NOTE: a share or USB copy is not access-restricted by the tool. It holds the recovery keys: keep it safe.'
+        }
         $bad = @()
         foreach ($f in @(Get-ChildItem -LiteralPath $snapFull -Recurse -File -Force -ErrorAction Stop)) {
             $rel = $f.FullName.Substring($snapFull.Length + 1)
@@ -130,11 +155,6 @@ if ($CopyTo) {
             throw ('The copy of ' + $bad.Count + ' file(s) does not match the original (SHA-256): ' + ($bad -join ', ') + '. The drive may be failing; use another one.')
         }
         Write-Host ('Copied and verified ' + $copyCount + ' file(s) in ' + $copyDest)
-        # Best effort: the copy holds the recovery keys too. FAT32/exFAT drives and many shares
-        # have no such permissions; the result line tells the technician to keep it safe.
-        if ($copyDest -notmatch '^[A-Za-z]:\\?$') {
-            try { $null = & (Join-Path $env:SystemRoot 'System32\icacls.exe') $copyDest /inheritance:r /grant:r '*S-1-5-18:(OI)(CI)F' '*S-1-5-32-544:(OI)(CI)F' 2>&1 } catch { }
-        }
     } catch {
         $copyError = 'The snapshot was saved on this PC but the copy to ' + $CopyTo + ' failed: ' + $_.Exception.Message
         Write-Host ('ERROR: ' + $copyError)

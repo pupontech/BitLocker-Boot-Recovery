@@ -77,6 +77,11 @@ followed by one or more signature lists. To simulate an append, the engine:
 3. Appends what is left of each list as one new list, in the original order.
 4. Treats an update that adds nothing as having no effect.
 
+Some firmware, including VMware UEFI, instead adds new SHA-256 `dbx` records to the end of
+the first SHA-256 list and updates that list's size. When the collected `dbx` has such a
+list, the solver also tries this layout (`coalesce`), and the kit records which one it
+used.
+
 Only plain SHA-256 and X.509 lists are supported. An update that repeats a record inside
 its own payload is skipped, because firmware may handle the repeat in different ways.
 The 2020-07-29 file in `fwupd/dbx-firmware` is skipped for this reason, with a warning.
@@ -181,7 +186,8 @@ come `TPM2B_PRIVATE`, `TPM2B_PUBLIC` (which holds `authPolicy`), the 32-byte PCR
 with a 2-byte length, and the PCR bitmap with a 1-byte length. The TPM lengths are
 big-endian.
 
-This parser has been tested against a synthetic volume only.
+This parser has been tested against a synthetic volume and against BitLocker volumes in
+VMware VMs, not on physical hardware.
 
 ## Evidence
 
@@ -328,7 +334,7 @@ collect still succeeds. In `solve`, a model `mismatch` adds a warning, and the l
 authority digests are added as one extra authority chain to the sealed search (a hint
 that never rules anything out). `verify` reads PCR 7 after the variables match: equal to
 the prediction is reported, a difference is a note (USB boot path or firmware model), not
-a failure. These TBS calls have not yet been run against real firmware.
+a failure. These TBS calls have run in VMware VMs only, not against a physical TPM.
 
 ## Limits and trust
 
@@ -354,6 +360,7 @@ a failure. These TBS calls have not yet been run against real firmware.
 - **x64 only.** Evidence from any other architecture is rejected.
 - **A match is a prediction.** Only the TPM can confirm it, on the next boot. Rebuilding
   `dbx` does not help if something else that PCR 7 covers also changed.
-- **KEK updates are only used if added by hand.** The archive builder does not gather
-  KEK update files. Signed KEK update files placed in `archive\kek` (for example with
-  `--from-dir`) are solved like any other variable and listed in the kit.
+- **KEK updates come only from files you supply.** The archive builder does not download
+  them. It takes them from `SecureBootUpdates`, `WinSxS`, `--from-dir` or
+  `scripts\Import-UpdatePackage.ps1`. They are solved like any other variable and listed
+  in the kit.

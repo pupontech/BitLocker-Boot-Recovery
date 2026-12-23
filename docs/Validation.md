@@ -1,20 +1,26 @@
 # Validation
 
-The largest open risk in this project is that nothing has ever run against firmware. No
-locked PC has been read from WinRE, no `dbx` has been written with `apply.cmd` and no
-BitLocker volume has been unlocked this way. This document is the plan for finding out
-whether it works.
+The tool has run in VMware Workstation VMs only, never on physical hardware. The largest
+open risk in this project is that real firmware behaves differently. This document is the
+plan for finding out whether it does.
 
 Run the whole checklist in a VM first. A wrong kit there costs a file copy. Then repeat it
 on real PCs.
 
-**Status: full VM checklist H1-H7 passed across 3 VMs / multi-OEM SMBIOS profiles ([2026-12-22-vmware-workstation](validation/2026-12-22-vmware-workstation/notes.md)); real physical hardware not run yet.**
+**Status: full VM checklist H1-H7 passed across 3 VMware VMs ([2026-12-22-vmware-workstation](validation/2026-12-22-vmware-workstation/notes.md)); real physical hardware not run yet.**
 The initial VMware Workstation 17.6.2 run passed Loop 1 (`db`), H1-H6, and H4a-H4d while
 uncovering VMware's in-place SHA-256 `dbx` ESL coalescing (`24,840 B` vs EDK2 `24,896 B`).
 After adding `appendMode: "coalesce"` and full diagnostic logging (`collect.log`,
-`solve.log`, `apply.log`, `verify.log`), all H1-H7 checks passed across 3 distinct VMs
+`solve.log`, `apply.log`, `verify.log`), all H1-H7 checks passed across the 3 VMs
 (3-step `db`+2x`dbx` recovery, H7 hard power-cut mid-apply resume, `partial` typed-word
-gate, separate MSI/AMI OEM SMBIOS VM pure `dbx`-only recovery, and cross-OEM refusals).
+gate, pure `dbx`-only recovery on a second VM, and cross-VM refusals).
+
+All three VMs run the same VMware UEFI firmware build, so this is one firmware
+implementation tested three times, not three vendors. VM 2 only shows the host's SMBIOS
+strings. Every live multi-step `dbx` write so far used the `coalesce` append mode. The
+EDK2 trailing-list `dbx` append has not been written on live firmware yet; only a single
+`db` append matched that layout live, plus the read-only OptiPlex 3070 rebuild. The
+QEMU/OVMF/swtpm rig recommended below has not been run.
 
 Contents:
 [Requirements](#what-each-step-needs) |
@@ -27,7 +33,7 @@ Contents:
 
 ## What each step needs
 
-Some steps use features planned for 0.2.0 in the [improvement plan](Improvement%20plan.md).
+Some steps use features added in 0.2.0 from the [improvement plan](Improvement%20plan.md).
 Check `bin\sbx.exe help` before you start. If a feature is missing, record the step as
 "not run", never as a pass.
 
@@ -37,7 +43,7 @@ Check `bin\sbx.exe help` before you start. If a feature is missing, record the s
 | H2, H5 (PCR 7 reading) | Boot log and PCR read in `collect` and `verify` (W6) |
 | H4a, H4c | `sbx kit-check` (W4) |
 | H4b | Machine check in `apply` (W3) |
-| H4d | A test build of `sbx.exe` that skips the checks; it does not exist yet |
+| H4d | A throwaway program or test build that writes without the checks; none is in the repository |
 
 ## VM rig
 
@@ -99,7 +105,7 @@ The relevant parts of the domain XML:
       </disk>
     </devices>
 
-`removable='on'` matters: the tool refuses drives that Windows reports as fixed. Format
+`removable='on'` makes Windows report a removable drive, which the tool accepts. Format
 `usb.img` as FAT32 inside Windows. The file layout is in
 [tests/vm/README.md](../tests/vm/README.md).
 
@@ -318,7 +324,8 @@ skipped, and no match in `solve.json` uses one.
 **H4d: what the firmware says to a bad signature.** VM only, never on a real PC. This
 settles defect 7 in the improvement plan, where the error text may be wrong. Take a copy
 of a kit, flip one byte inside the signature of its first step and apply it with a test
-build of `sbx.exe` that skips the checks. Keep that build out of `bin\` and delete it
+build of `sbx.exe` that skips the checks, or with a small program that writes the file
+directly (the 2026-12-22 run did the latter). Keep it out of `bin\` and delete it
 afterwards.
 
 Pass: the firmware refuses the write, the variables are unchanged and `h4d.txt` holds the
@@ -407,7 +414,7 @@ match this document. Use the recovery key, save the evidence and open a validati
 
 ## When the README may change
 
-"Tested and not tested" in the README changes **only from evidence saved under
+"Testing status" in the README changes **only from evidence saved under
 `docs\validation\`**.
 
 - Each new claim names the machine, the date and the evidence folder.
