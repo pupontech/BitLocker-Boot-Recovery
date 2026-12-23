@@ -132,5 +132,5 @@ have never been run on real hardware.
 
 The README has the full list.
 
-[0.2.0]: https://github.com/pupontech/Blocker-recoveryattempter_twitter/compare/v0.1.0...v0.2.0
-[0.1.0]: https://github.com/pupontech/Blocker-recoveryattempter_twitter/releases/tag/v0.1.0
+[0.2.0]: https://github.com/pupontech/BitLocker-Boot-Recovery/compare/v0.1.0...v0.2.0
+[0.1.0]: https://github.com/pupontech/BitLocker-Boot-Recovery/releases/tag/v0.1.0

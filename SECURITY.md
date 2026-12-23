@@ -8,7 +8,7 @@ security bugs here.
 
 Report privately through GitHub: open the repository's **Security** tab and choose
 **Report a vulnerability**, or go to
-https://github.com/pupontech/Blocker-recoveryattempter_twitter/security/advisories/new.
+https://github.com/pupontech/BitLocker-Boot-Recovery/security/advisories/new.
 Do not open a public issue.
 
 Include the version, the steps to reproduce it and what an attacker or a mistake could
