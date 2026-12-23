@@ -170,8 +170,10 @@ type SealedPolicy struct {
 	PCRBitmap     []byte
 	PrivateBytes  int
 	PublicBytes   int
-	PolicyShapeOK bool // the stored digest and selection reproduce authPolicy
-	sel           int8 // cached PCR selection kind (0 = not computed yet)
+	Private       []byte // TPM2B_PRIVATE as stored, size field included (TPM-encrypted)
+	Public        []byte // TPM2B_PUBLIC as stored, size field included
+	PolicyShapeOK bool   // the stored digest and selection reproduce authPolicy
+	sel           int8   // cached PCR selection kind (0 = not computed yet)
 }
 
 const (
@@ -273,12 +275,14 @@ func ParseTpmEncoded(payload []byte) (*SealedPolicy, error) {
 		return nil, fmt.Errorf("TPM protector private blob overruns the payload")
 	}
 	offset += privSize
+	private := append([]byte(nil), payload[:offset]...)
 	pubSize := int(binary.BigEndian.Uint16(payload[offset:]))
 	offset += 2
 	if offset+pubSize > len(payload) || pubSize < 12 {
 		return nil, fmt.Errorf("TPM protector public blob is invalid")
 	}
 	pub := payload[offset : offset+pubSize]
+	public := append([]byte(nil), payload[offset-2:offset+pubSize]...)
 	offset += pubSize
 	policySize := int(binary.BigEndian.Uint16(pub[8:]))
 	if 10+policySize > len(pub) || policySize != 32 {
@@ -310,6 +314,8 @@ func ParseTpmEncoded(payload []byte) (*SealedPolicy, error) {
 		PCRBitmap:    bitmap,
 		PrivateBytes: privSize,
 		PublicBytes:  pubSize,
+		Private:      private,
+		Public:       public,
 	}
 	p.PolicyShapeOK = bytesEqual(p.ExpectedPolicy(), p.AuthPolicy)
 	return p, nil

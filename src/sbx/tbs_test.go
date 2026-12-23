@@ -17,15 +17,17 @@ import (
 // The test binary never talks to this machine's real TPM: every test sees an
 // unavailable TBS unless it installs its own fake.
 func init() {
-	tbsProbe = fakeTbs{logErr: errTbsUnavailable, pcrErr: errTbsUnavailable}
+	tbsProbe = fakeTbs{logErr: errTbsUnavailable, pcrErr: errTbsUnavailable, loadErr: errTbsUnavailable}
 }
 
 // fakeTbs is a scripted TbsProbe.
 type fakeTbs struct {
-	log    []byte
-	logErr error
-	pcrs   map[int][]byte
-	pcrErr error
+	log     []byte
+	logErr  error
+	pcrs    map[int][]byte
+	pcrErr  error
+	loadRC  uint32 // TPM response code of LoadSealed
+	loadErr error
 }
 
 func (f fakeTbs) CurrentBootLog() ([]byte, error) {
@@ -44,6 +46,10 @@ func (f fakeTbs) ReadPCR(index int) ([]byte, error) {
 		return nil, errors.New("TPM 2.0 command failed: no such PCR in the fake")
 	}
 	return append([]byte(nil), v...), nil
+}
+
+func (f fakeTbs) LoadSealed(private, public []byte) (uint32, error) {
+	return f.loadRC, f.loadErr
 }
 
 func useTbs(t *testing.T, p TbsProbe) {
@@ -253,6 +259,39 @@ func TestVerifyReportsPcr7Match(t *testing.T) {
 		t.Fatalf("apply: %d %s", code, msg)
 	}
 	other := sha256.Sum256([]byte("usb boot"))
+	// The plan's authority is db entry 2; entry 1 stands for another loader.
+	recs := mustParse(vars["db"]).Lists[0].Records
+	sealedLog, _ := secureBootLog(vars, recs[1])
+	otherLog, _ := secureBootLog(vars, recs[0])
+	const authorityNote = "a different boot authority"
+	otherDigest, sealedDigest := AuthorityDigest(recs[0]), AuthorityDigest(recs[1])
+	for _, c := range []struct {
+		name string
+		tbs  fakeTbs
+		want bool
+	}{
+		{"other authority", fakeTbs{pcrs: map[int][]byte{7: other[:]}, log: otherLog}, true},
+		{"same authority", fakeTbs{pcrs: map[int][]byte{7: other[:]}, log: sealedLog}, false},
+		{"no log", fakeTbs{pcrs: map[int][]byte{7: other[:]}, logErr: errTbsUnavailable}, false},
+		{"unparsable log", fakeTbs{pcrs: map[int][]byte{7: other[:]}, log: []byte("junk")}, false},
+		{"PCR 7 equal", fakeTbs{pcrs: map[int][]byte{7: pcr7[:]}, log: otherLog}, false},
+	} {
+		t.Run("authority "+c.name, func(t *testing.T) {
+			useTbs(t, c.tbs)
+			code, msg := verifyKit(s, kitDir)
+			wantResult(t, code, msg, 0, "VERIFIED: ")
+			if strings.Contains(msg, authorityNote) != c.want {
+				t.Fatalf("authority note wanted=%v: %q", c.want, msg)
+			}
+			if c.want {
+				for _, part := range []string{"this boot: " + hex.EncodeToString(otherDigest[:4]), "sealed: " + hex.EncodeToString(sealedDigest[:4]), `"Windows Boot Manager"`, `\EFI\Boot\bootx64.efi`} {
+					if !strings.Contains(msg, part) {
+						t.Fatalf("message %q lacks %q", msg, part)
+					}
+				}
+			}
+		})
+	}
 	cases := []struct {
 		name string
 		tbs  fakeTbs

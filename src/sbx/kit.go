@@ -106,6 +106,7 @@ type KitPlan struct {
 	MatchKind    string      `json:"matchKind,omitempty"`    // exact or partial
 	SealedDigest string      `json:"sealedDigest,omitempty"` // TPM protector PCR digest the kit targets
 	AppendMode   AppendMode  `json:"appendMode,omitempty"`   // "" = EDK2 trailing ESL; "coalesce" = in-place SHA-256 ESL coalescing
+	TPMLoad      string      `json:"tpmLoad,omitempty"`      // collect's advisory TPM load check, logged by apply, never acted on
 }
 
 // kitSealedDigest is the sealed PCR digest of the TPM protector the match
@@ -254,6 +255,7 @@ func BuildKit(solvePath, evidenceDir, archiveDir, outDir string, matchIndex int)
 		MatchKind:    res.Status,
 		SealedDigest: kitSealedDigest(&res, m),
 		AppendMode:   m.AppendMode,
+		TPMLoad:      tpmLoadSummary(ev.Bitlocker),
 	}
 	if ev.Info.MachineID != nil {
 		mid := *ev.Info.MachineID
@@ -275,12 +277,15 @@ func BuildKit(solvePath, evidenceDir, archiveDir, outDir string, matchIndex int)
 		if solved[name] {
 			continue
 		}
-		data := ev.Vars[name]
+		data, have := ev.Vars[name]
 		if len(data) == 0 {
 			if name == "PK" {
 				return nil, errors.New("the evidence has no PK; cannot build a kit")
 			}
-			continue
+			// A known empty dbx is recorded, so apply and verify still check it.
+			if !(name == "dbx" && have) {
+				continue
+			}
 		}
 		file := "expect-" + name + ".bin"
 		if werr := writeFileAtomic(filepath.Join(outDir, file), data); werr != nil {
@@ -295,8 +300,8 @@ func BuildKit(solvePath, evidenceDir, archiveDir, outDir string, matchIndex int)
 		if !ok {
 			continue
 		}
-		start := ev.Vars[v]
-		if len(start) == 0 {
+		start, have := ev.Vars[v]
+		if len(start) == 0 && !(v == "dbx" && have) {
 			return nil, fmt.Errorf("the evidence has no %s variable to start from", v)
 		}
 		// Replay from the evidence and verify every recorded step.
@@ -611,6 +616,10 @@ func applyKitOptions(store VarStore, kitDir string, opts ApplyOptions) (int, str
 	}
 	log.log("=== sbx apply (dry-run=%v) kit=%s host=%s match=%s appendMode=%s tool=%s exeSha256=%s", dryRun, kitDir, plan.EvidenceHost, plan.SolveStatus, modeLabel, Version, shortHex(exeSHA256(), 16))
 
+	if plan.TPMLoad != "" {
+		log.log("TPM load check recorded at collect (advisory, not acted on): %s", plan.TPMLoad)
+	}
+
 	// 1. Kit integrity: every file must rebuild the states plan.json records.
 	type prepared struct {
 		kv     KitVar
@@ -701,7 +710,11 @@ func applyKitOptions(store VarStore, kitDir string, opts ApplyOptions) (int, str
 		if rerr != nil {
 			return 2, fmt.Sprintf("cannot read %s from firmware: %v", name, rerr)
 		}
-		if !present || sha256Hex(cur) != exp.SHA256 {
+		if !present {
+			cur = nil
+		}
+		absentOK := name == "dbx" && exp.Bytes == 0
+		if (!present && !absentOK) || sha256Hex(cur) != exp.SHA256 {
 			return 2, fmt.Sprintf("%s does not match the evidence this kit was built from (firmware has %d bytes sha256 %s; expected %d bytes sha256 %s). Re-collect evidence from the locked PC and analyze again.", name, len(cur), sha256Hex(cur), exp.Bytes, exp.SHA256)
 		}
 		log.log("%s: matches the evidence (%d bytes)", name, len(cur))
@@ -886,7 +899,11 @@ func verifyKitOpts(store VarStore, kitDir string, opts VerifyOptions) (code int,
 		if rerr != nil {
 			return 2, fmt.Sprintf("cannot read %s from firmware: %v", kv.FirmwareName, rerr)
 		}
-		if !present || !bytes.Equal(cur, target) {
+		if !present {
+			cur = nil
+		}
+		absentOK := kv.FirmwareName == "dbx" && len(target) == 0
+		if (!present && !absentOK) || !bytes.Equal(cur, target) {
 			ok = false
 			line := fmt.Sprintf("%s: %d bytes sha256 %s; the target is %d bytes sha256 %s - run apply.cmd", kv.FirmwareName, len(cur), sha256Hex(cur), kv.TargetSize, kv.TargetSHA256)
 			vlog.log("planned var MISMATCH: %s", line)
@@ -910,7 +927,11 @@ func verifyKitOpts(store VarStore, kitDir string, opts VerifyOptions) (code int,
 		if rerr != nil {
 			return 2, fmt.Sprintf("cannot read %s from firmware: %v", name, rerr)
 		}
+		absentOK := name == "dbx" && exp.Bytes == 0
 		if !present {
+			cur = nil
+		}
+		if !present && !absentOK {
 			foreign = append(foreign, fmt.Sprintf("%s does not match the evidence this kit was built from (it is missing from firmware; expected %d bytes sha256 %s)", name, exp.Bytes, exp.SHA256))
 		} else if sha256Hex(cur) != exp.SHA256 {
 			foreign = append(foreign, fmt.Sprintf("%s does not match the evidence this kit was built from (firmware has %d bytes sha256 %s; expected %d bytes sha256 %s)", name, len(cur), sha256Hex(cur), exp.Bytes, exp.SHA256))
@@ -967,5 +988,30 @@ func pcr7VerifyNote(plan *KitPlan) string {
 	if gotHex == want {
 		return " PCR 7 equals the prediction (" + shortHex(want, 16) + ")."
 	}
-	return " NOTE: PCR 7 differs from the prediction (TPM " + shortHex(gotHex, 16) + ", predicted " + shortHex(want, 16) + "): the boot path differs (USB media) or the firmware model differs. This alone is not a failure; the variables match the target."
+	return " NOTE: PCR 7 differs from the prediction (TPM " + shortHex(gotHex, 16) + ", predicted " + shortHex(want, 16) + "): the boot path differs (USB media) or the firmware model differs. This alone is not a failure; the variables match the target." + bootAuthorityNote(plan)
+}
+
+// bootAuthorityNote compares the authority events of the current boot's log
+// with the ones the plan's PCR 7 was built from. "" when they are equal or
+// either side is unavailable.
+func bootAuthorityNote(plan *KitPlan) string {
+	if len(plan.Authorities) == 0 {
+		return ""
+	}
+	raw, err := tbsProbe.CurrentBootLog()
+	if err != nil {
+		return ""
+	}
+	events, err := ParseLog(raw)
+	if err != nil {
+		return ""
+	}
+	var logged []string
+	for _, d := range loggedAuthorityDigests(events) {
+		logged = append(logged, d[:8]) // the label format of authorityLabels
+	}
+	if len(logged) == 0 || strings.EqualFold(strings.Join(logged, ","), strings.Join(plan.Authorities, ",")) {
+		return ""
+	}
+	return " This boot used a different boot authority than the one the TPM protector was sealed with (this boot: " + strings.Join(logged, ", ") + "; sealed: " + strings.Join(plan.Authorities, ", ") + "). When starting Windows, choose \"Windows Boot Manager\" in the firmware boot menu: a BIOS reset can remove that entry, and the fallback loader \\EFI\\Boot\\bootx64.efi can be signed by another certificate."
 }

@@ -2,12 +2,14 @@
 package main
 
 // Read-only access to the TPM through the TPM Base Services (tbs.dll): the
-// measured boot log of the current boot and TPM2_PCR_Read of the SHA-256 bank.
+// measured boot log of the current boot, TPM2_PCR_Read of the SHA-256 bank and
+// the advisory protector load check (tpmload.go).
 // collect records both in collect.json (bootLog) so solve can check the PCR 7
 // model on the locked PC itself, and verify compares PCR 7 with the kit's
 // prediction.
 //
-// Nothing here writes to the TPM. The Windows implementation (winTbsProbe) is
+// Nothing here writes to the TPM (the load check makes a transient object and
+// flushes it). The Windows implementation (winTbsProbe) is
 // only exercised on real hardware (hardware checklist, W10); tests replace
 // tbsProbe with a fake. The command building and response parsing are plain
 // functions with their own tests.
@@ -29,6 +31,11 @@ type TbsProbe interface {
 	CurrentBootLog() ([]byte, error)
 	// ReadPCR returns the SHA-256 bank value of one PCR (32 bytes).
 	ReadPCR(index int) ([]byte, error)
+	// LoadSealed loads a sealed object under the storage root key and flushes
+	// it again. private and public are the whole TPM2B_PRIVATE and
+	// TPM2B_PUBLIC. rc is the TPM response code (0: loaded); err means there is
+	// no usable answer. Advisory, untested on physical TPMs.
+	LoadSealed(private, public []byte) (rc uint32, err error)
 }
 
 // tbsProbe is the TPM access collect and verify use. Tests replace it.
@@ -46,6 +53,7 @@ type BootLogInfo struct {
 	// when PCR 7 was read, to the TPM), "mismatch" or "unknown".
 	Model          string   `json:"model,omitempty"`
 	Note           string   `json:"note,omitempty"`
+	Reason         string   `json:"reason,omitempty"` // why the log is outside the model (see modelReasons)
 	DbxEventDigest string   `json:"dbxEventDigest,omitempty"`
 	Authorities    []string `json:"authorities,omitempty"` // EV_EFI_VARIABLE_AUTHORITY digests on PCR 7, in log order
 	PCR7Replay     string   `json:"pcr7Replay,omitempty"`  // PCR 7 replayed from the log
@@ -85,10 +93,15 @@ func summariseBootLog(bl *BootLog, events []LogEvent, pcr7, pcr11 []byte) *BootL
 		notes = append(notes, "the log's Secure Boot variable, separator and authority events replay to the log's PCR 7")
 	case "mismatch":
 		info.Model = "mismatch"
-		notes = append(notes, "the log's PCR 7 has events this solver's model does not include")
+		info.Reason = bl.Reason
+		note := "the log's PCR 7 has events this solver's model does not include"
+		if bl.Reason != "" {
+			note += " (" + bl.Reason + ")"
+		}
+		notes = append(notes, note)
 	default:
 		info.Model = "unknown"
-		notes = append(notes, "the log does not hold the five Secure Boot variable events and a separator on PCR 7")
+		notes = append(notes, "the log holds no Secure Boot variable events on PCR 7")
 	}
 	if info.PCR7 != "" {
 		if strings.EqualFold(info.PCR7, bl.PCR7Value) {
@@ -397,4 +410,31 @@ func (p winTbsProbe) ReadPCR(index int) ([]byte, error) {
 		return nil, errors.New("TPM 2.0 command failed: response larger than its buffer")
 	}
 	return parsePCRReadResponse(resp[:n], index)
+}
+
+// LoadSealed runs tpmLoadSealed in one TBS context, so the resource manager
+// keeps the transient handle valid for the flush.
+func (p winTbsProbe) LoadSealed(private, public []byte) (uint32, error) {
+	if modTbs.Load() != nil || procTbsipSubmitCommand.Find() != nil {
+		return 0, errTbsUnavailable
+	}
+	h, err := p.openContext()
+	if err != nil {
+		return 0, err
+	}
+	defer p.closeContext(h)
+	return tpmLoadSealed(func(cmd []byte) ([]byte, error) {
+		resp := make([]byte, tpmMaxCommand)
+		n := uint32(len(resp))
+		rc, _, _ := procTbsipSubmitCommand.Call(h, tbsCommandLocalityZero, tbsCommandPriorityNorm,
+			uintptr(unsafe.Pointer(&cmd[0])), uintptr(len(cmd)),
+			uintptr(unsafe.Pointer(&resp[0])), uintptr(unsafe.Pointer(&n)))
+		if uint32(rc) != 0 {
+			return nil, tbsError("Tbsip_Submit_Command", uint32(rc))
+		}
+		if int(n) > len(resp) {
+			return nil, errors.New("TPM response larger than its buffer")
+		}
+		return resp[:n], nil
+	}, private, public)
 }

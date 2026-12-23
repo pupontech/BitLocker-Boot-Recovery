@@ -12,6 +12,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"slices"
 	"sort"
 	"strings"
 	"time"
@@ -56,7 +57,8 @@ type BootLog struct {
 	VarChecks     int       `json:"varChecks"`
 	VarChecksOK   int       `json:"varChecksOK"`
 	Authorities   int       `json:"authorities"`
-	Model         string    `json:"model"` // "match", "mismatch" or "no-vars"
+	Model         string    `json:"model"`            // "match", "mismatch" or "no-vars"
+	Reason        string    `json:"reason,omitempty"` // why a mismatch: ";"-separated codes
 	SecureBootVal []byte    `json:"-"`
 	Dbx           []byte    `json:"-"`
 	DbxSHA256     string    `json:"dbxSha256,omitempty"`
@@ -157,10 +159,56 @@ func ParseVariableEvent(data []byte) (guid [16]byte, name string, value []byte, 
 	return guid, name, value, nil
 }
 
-// AnalyseBootLog parses one log, replays PCR 7 and checks the event model:
-// every PCR 7 variable event must be SHA-256 of its data, and the replay must
-// equal the SHA-256 replay of the log's own SecureBoot/PK/KEK/db/dbx events,
-// separator and authority events.
+// modelVariables are the variable events the PCR 7 model expects, in order.
+var modelVariables = []string{"SecureBoot", "PK", "KEK", "db", "dbx"}
+
+// modelReasons lists what keeps a log with variable events outside the model:
+// names is the expected variables found, in log order; extra is what else was
+// seen on PCR 7; separators counts EV_SEPARATOR. Empty means the model applies.
+func modelReasons(names, extra []string, separators int) []string {
+	count := map[string]int{}
+	for _, n := range names {
+		count[n]++
+	}
+	var out []string
+	seen := map[string]bool{}
+	add := func(r string) {
+		if !seen[r] && len(out) < 16 {
+			seen[r] = true
+			out = append(out, r)
+		}
+	}
+	for _, e := range extra {
+		add(e)
+	}
+	complete := true
+	for _, n := range modelVariables {
+		switch {
+		case count[n] == 0:
+			add("missing-variable=" + n)
+			complete = false
+		case count[n] > 1:
+			add("repeated-variable=" + n)
+			complete = false
+		}
+	}
+	if complete && strings.Join(names, ",") != strings.Join(modelVariables, ",") {
+		add("variable-order")
+	}
+	switch {
+	case separators == 0:
+		add("missing-separator")
+	case separators > 1:
+		add("repeated-separator")
+	}
+	return out
+}
+
+// AnalyseBootLog parses one log, replays PCR 7 and checks the event model: the
+// SecureBoot, PK, KEK, db and dbx events once each in that order, a separator,
+// authority events and nothing else, replaying to the log's PCR 7. A log with
+// no variable events is "no-vars"; anything else outside the model is
+// "mismatch" with the reason.
 func AnalyseBootLog(path string) (*BootLog, error) {
 	raw, err := os.ReadFile(path)
 	if err != nil {
@@ -180,7 +228,8 @@ func AnalyseBootLog(path string) (*BootLog, error) {
 	var varDigests [][32]byte
 	var authDigests [][32]byte
 	var sepDigest [32]byte
-	haveSep := false
+	separators, variableEvents := 0, 0
+	var names, extra []string
 	for _, e := range events {
 		if e.PCR != 7 {
 			continue
@@ -194,28 +243,35 @@ func AnalyseBootLog(path string) (*BootLog, error) {
 		pcr7 = ExtendPCR(pcr7, d)
 		switch e.Type {
 		case evVarConfig:
+			variableEvents++
 			guid, name, value, perr := ParseVariableEvent(e.Data)
 			if perr != nil {
+				extra = append(extra, "unreadable-variable-event")
 				continue
 			}
 			lv := LogVar{Name: name, Data: value, Digest: e.Digest, Type: e.Type}
 			sum := sha256.Sum256(e.Data)
 			lv.HashMatches = bytesEqual(sum[:], e.Digest)
-			_ = guid
 			bl.VarChecks++
 			if lv.HashMatches {
 				bl.VarChecksOK++
 			}
 			vars = append(vars, lv)
-			if guid == guidGlobal || guid == guidSecurity {
+			want, gerr := VariableGUID(name)
+			if gerr == nil && guid == want && slices.Contains(modelVariables, name) {
+				names = append(names, name)
 				varDigests = append(varDigests, d)
+			} else {
+				extra = append(extra, "extra-variable="+kitCleanName(shortHex(name, 32)))
 			}
 		case evSeparator:
 			sepDigest = d
-			haveSep = true
+			separators++
 		case evVarAuth:
 			bl.Authorities++
 			authDigests = append(authDigests, d)
+		default:
+			extra = append(extra, fmt.Sprintf("unexpected-event=0x%08X", e.Type))
 		}
 	}
 	bl.PCR7Value = hexOf(pcr7[:])
@@ -232,18 +288,23 @@ func AnalyseBootLog(path string) (*BootLog, error) {
 		}
 	}
 	// Model replay: the variable events in log order, then separator, then authorities.
-	var model [32]byte
-	if len(varDigests) == 5 && haveSep {
-		model = ExtendAll(model, varDigests...)
-		model = ExtendPCR(model, sepDigest)
-		model = ExtendAll(model, authDigests...)
-		if bytesEqual(model[:], pcr7[:]) {
-			bl.Model = "match"
-		} else {
-			bl.Model = "mismatch"
-		}
-	} else {
+	if variableEvents == 0 {
 		bl.Model = "no-vars"
+		return bl, nil
+	}
+	bl.Model = "mismatch"
+	if reasons := modelReasons(names, extra, separators); len(reasons) > 0 {
+		bl.Reason = strings.Join(reasons, ";")
+		return bl, nil
+	}
+	var model [32]byte
+	model = ExtendAll(model, varDigests...)
+	model = ExtendPCR(model, sepDigest)
+	model = ExtendAll(model, authDigests...)
+	if bytesEqual(model[:], pcr7[:]) {
+		bl.Model = "match"
+	} else {
+		bl.Reason = "event-order"
 	}
 	return bl, nil
 }

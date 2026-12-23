@@ -43,6 +43,9 @@ type PolicyJSON struct {
 	PrivateBytes  int    `json:"privateBytes"`
 	PublicBytes   int    `json:"publicBytes"`
 	Error         string `json:"error,omitempty"`
+	// The sealed object's blobs, for collect's TPM load check. Kept in memory
+	// only: they are never written to bitlocker.json.
+	private, public []byte
 }
 
 // Protector is one BitLocker key protector found in a volume's FVE metadata.
@@ -53,6 +56,7 @@ type Protector struct {
 	HasTPM      bool        `json:"hasTpm"`
 	Policy      *PolicyJSON `json:"policy,omitempty"`
 	Error       string      `json:"error,omitempty"`
+	TPMLoad     *TpmLoad    `json:"tpmLoad,omitempty"` // advisory, see tpmload.go
 }
 
 // Volume is one BitLocker volume found on a physical disk.
@@ -554,6 +558,8 @@ func parseTpmPayload(prop []byte, proto *Protector) {
 		PolicyShapeOK: policy.PolicyShapeOK,
 		PrivateBytes:  policy.PrivateBytes,
 		PublicBytes:   policy.PublicBytes,
+		private:       policy.Private,
+		public:        policy.Public,
 	}
 }
 

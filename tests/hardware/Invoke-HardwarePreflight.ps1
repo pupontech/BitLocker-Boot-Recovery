@@ -106,7 +106,7 @@ function Test-LocalFolder {
 }
 
 Write-Host '======================================================================'
-Write-Host ' BitLocker Boot Recovery 0.2.0 - READ-ONLY Hardware Compatibility Test'
+Write-Host ' BitLocker Boot Recovery 0.2.1 - READ-ONLY Hardware Compatibility Test'
 Write-Host '======================================================================'
 Write-Host 'This check is 100% READ-ONLY. It does NOT modify BIOS, TPM, or disks.'
 Write-Host ''
@@ -325,7 +325,7 @@ if ($blockers.Count -gt 0) {
 
 # Build clean, recovery-key-free report
 $sb = New-Object System.Text.StringBuilder
-[void]$sb.AppendLine('BitLocker Boot Recovery 0.2.0 - Hardware Read-Only Preflight Report')
+[void]$sb.AppendLine('BitLocker Boot Recovery 0.2.1 - Hardware Read-Only Preflight Report')
 [void]$sb.AppendLine('Generated   : ' + (Get-Date).ToString('yyyy-MM-dd HH:mm:ss zzz'))
 [void]$sb.AppendLine("PC          : $vendor / $model")
 [void]$sb.AppendLine("BIOS        : $biosVer")
